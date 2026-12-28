@@ -385,6 +385,23 @@ const Art = (() => {
     c.save(); c.translate(hx, hy); c.scale(u, u); hero(6, 6, { t, walk: 0, moving: false, hit: 0 }); c.restore();
   }
 
+  // ---- The victory card: sunrise over Nickenor, S pixels square, with the hero in their own gear. The bottom is left for the numbers. ----
+  function triumph(S, weapon, armour) {
+    const floor = S * 0.715;
+    ['#2c2257', '#4a2d6b', '#743a72', '#a34a6c', '#cf6458', '#ea8a4a', '#f7b451', '#ffd873'].forEach((col, i, all) => rect(col, 0, Math.floor(i * S * 0.62 / all.length), S, S));
+    glow(S / 2, S * 0.56, S * 0.5, '255,244,190', 0.75); blob('#fff3c0', S / 2, S * 0.56, S * 0.16, S * 0.16, 16);
+    ridge('#8a4a68', S, S * 0.66, S * 0.12, S * 0.12, 3, '#a85c6c'); ridge('#5a3a5c', S, S * 0.69, S * 0.06, S * 0.09, 40);
+    rect('#4f7a2c', 0, S * 0.665, S, S);
+    for (let i = 0; i < 170; i++) rect(i % 3 ? '#5d8c35' : '#426826', Math.floor(rnd(i + 0.6) * S), Math.floor(S * 0.67 + rnd(i + 0.1) * S * 0.16), 2, 1 + i % 2);
+    const at = (x, y, s, draw) => { c.save(); c.translate(x, y); c.scale(s, s); draw(); c.restore(); };
+    at(S * 0.09, S * 0.7, S * 0.12, () => DECOR[1](0.1, 0)); at(S * 0.93, S * 0.7, S * 0.13, () => DECOR[1](0.1, 0));
+    const e = S * 0.13; rect('#9fd0ff', S / 2 - e - 2, floor - e * 0.3 - 2, e * 2 + 4, e * 0.6 + 4); rect('#1f6bff', S / 2 - e, floor - e * 0.3, e * 2, e * 0.6);
+    at(S / 2, floor, S * 0.215, () => hero(weapon, armour, { t: 0, walk: 0, moving: false, hit: 0 }));
+    rect('#2b251d', 0, S * 0.83, S, S); rect('#7a6b56', 0, S * 0.83, S, 2);
+    for (const q of [1, 2]) rect('#4a4034', Math.round(S * q / 3), S * 0.85, 1, S * 0.13);
+    c.save(); c.translate(Math.round((S - LOGO.w) / 2), 0); logo(); c.restore();
+  }
+
   // ---- The intro: an office seen from the side. The floor is y = 0, and x0 to y1 is the part on screen. ----
   const NICK = { top: '#8fb4d8', legs: '#3c4256', boots: '#2a211c', tie: '#c0392b', hair: '#5a3a1e', glasses: '#111114', fat: 1 };
   const BOSS = { skin: '#d59a78', top: '#3b3f4d', legs: '#2c303c', jacket: 1, tie: '#7a1f2a', bald: '#b9b6ae' };
@@ -437,5 +454,5 @@ const Art = (() => {
   function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
   function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); } }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, triumph, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();

@@ -381,10 +381,56 @@ function shop(fellAt, focusOn) {
     <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, focusOn);
 }
 function victory() {
-  const m = Math.max(1, Math.round(save.seconds / 60));
   openPanel(`<h1>Elvargo is slain!</h1><p>You clicked the blue squares really well! The land of Nickenor is safe!</p>
-    <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
-    <button class="do go" data-do="again">Play again from the start</button>`);
+    <img id="card" width="1080" height="1080" alt="Victory card: ${playTime()}, ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}, ${save.kills} monsters slain, ${UPGRADES[0].name(save.levels[0])}, ${UPGRADES[1].name(save.levels[1])}">
+    <div class="pair"><button class="do" data-do="copy" disabled>Copy</button><button class="do" data-do="save" disabled>Save</button></div>
+    <p id="cardnote" role="status"></p>
+    <button class="quiet" data-do="again">Play again from the start</button>`);
+  makeCard();
+}
+
+// ---- The victory card: a picture of the win to copy or save. It is drawn before the buttons work, because
+// iPhones only allow copying and sharing straight after a tap, with no wait in between. ----
+const CARD = 270, CARD_SCALE = 4;                   // drawn small and scaled up, like the game; the words are drawn at full size
+let card = null, claudeSave = null;                 // claudeSave: how a copy of the game published on claude.ai saves files
+function playTime() {
+  const s = Math.floor(save.seconds), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0');
+  return h ? `${h}h ${two(m)}m` : `${m}m ${two(s % 60)}s`;
+}
+async function makeCard() {
+  card = null;
+  window.claude?.use?.('downloads').then(d => { claudeSave = d; }).catch(() => {});
+  try { await document.fonts.load('40px Jersey'); } catch { /* the fallback font will do */ }
+  const small = document.createElement('canvas'), big = document.createElement('canvas');
+  small.width = small.height = CARD; big.width = big.height = CARD * CARD_SCALE;
+  Art.use(small.getContext('2d')); Art.triumph(CARD, save.levels[WEAPON], save.levels[ARMOUR]);
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.scale(CARD_SCALE, CARD_SCALE); g.drawImage(small, 0, 0);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const write = (text, x, y, size, col) => { g.font = `${size}px Jersey, Verdana`; g.fillStyle = '#000'; g.fillText(text, x + 1, y + 1); g.fillStyle = col; g.fillText(text, x, y); };
+  write('Elvargo is slain!', CARD / 2, 91, 20, '#fff6d2');
+  write(`${UPGRADES[0].name(save.levels[0])}  +  ${UPGRADES[1].name(save.levels[1])}`, CARD / 2, 218, 13, '#fff6d2');
+  [[playTime(), 'time played'], [save.runs.toLocaleString(), save.runs === 1 ? 'run' : 'runs'], [save.kills.toLocaleString(), 'monsters slain']]
+    .forEach(([value, label], i) => { const x = CARD * (i * 2 + 1) / 6; write(value, x, 246, 25, '#ffd23c'); write(label, x, 260, 13, '#f3e6c4'); });
+  const blob = await new Promise(done => big.toBlob(done, 'image/png')), img = $('card');
+  if (!blob || !img) return;                         // the player has already moved on
+  card = new File([blob], 'project-vascuas-victory.png', { type: 'image/png' });
+  img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob);
+  $('panel').querySelectorAll('.pair button').forEach(b => { b.disabled = false; });
+}
+const cardNote = text => { if ($('cardnote')) $('cardnote').textContent = text; };
+async function copyCard() {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': card })]); cardNote('Copied! Paste it anywhere.'); }
+  catch { cardNote('Copying is blocked here. Press and hold the card, or right-click it, to copy it.'); }
+}
+async function saveCard() {
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  try {
+    if (claudeSave) { await claudeSave.save({ filename: card.name, data: card }); return cardNote('Saved!'); }
+    // On an iPhone or iPad a download lands in Files. The share sheet has "Save Image", which puts it in Photos.
+    if (apple && navigator.canShare?.({ files: [card] })) { cardNote('Choose "Save Image" to add it to your photos.'); await navigator.share({ files: [card] }); return cardNote(''); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(card); a.download = card.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000); cardNote('Saved to your downloads.');
+  } catch (e) { cardNote(e?.name === 'AbortError' ? '' : 'Not saved. You can also press and hold the card, or right-click it, to save it.'); }
 }
 // The menu pauses the run. Restarting ends it the way dying does: gold and gear are kept.
 let held = null;                                    // what the game was doing when the menu opened
@@ -413,6 +459,8 @@ $('panel').addEventListener('click', e => {
   if (act === 'restart') restart();
   if (act === 'begin') startRun();
   if (act === 'again') wipe();
+  if (act === 'copy') copyCard();
+  if (act === 'save') saveCard();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);
     if (save.levels[i] >= B.MAX_LEVELS[i] || cost > save.gold) return;
