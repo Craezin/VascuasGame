@@ -353,7 +353,7 @@ function shop(fellAt, focusOn) {
         <button class="do" data-do="buy" data-i="${i}" ${top || short > 0 ? 'disabled' : ''} aria-label="${top ? u.label + ' is at its highest level' : `Buy ${u.label} level ${l + 1} for ${cost} gold`}">${top ? 'Best' : cost.toLocaleString()}<small>${top ? `level ${max}` : short > 0 ? 'gold' : 'buy'}</small></button></li>`;
     }).join('')}</ul>
     <button class="do go" data-do="start">Start run ${save.runs + 1}</button>
-    <button class="quiet" data-do="reset">Erase progress and start over</button>`, focusOn);
+    <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, focusOn);
 }
 function victory() {
   const m = Math.max(1, Math.round(save.seconds / 60));
@@ -361,20 +361,38 @@ function victory() {
     <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
     <button class="do go" data-do="again">Play again from the start</button>`);
 }
-function wipe() { save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
+// The menu pauses the run. Restarting ends it the way dying does: gold and gear are kept.
+let held = null;                                    // what the game was doing when the menu opened
+function openMenu() {
+  if (!['ready', 'walk', 'fight'].includes(mode)) return;
+  const was = mode;
+  openPanel(`<h1>Menu</h1><p>Restarting ends this run at square ${square}. You keep all your gold and gear.</p>
+    <button class="do go" data-do="resume">Keep playing</button>
+    <button class="do wide" data-do="restart">Restart run</button>
+    <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, '[data-do=resume]');
+  held = was;
+}
+function resume() { mode = held; held = null; closePanel(); if (mode !== 'ready') $('hint').hidden = true; hud(); canvas.focus({ preventScroll: true }); }
+function restart() {
+  held = null; save.run = null; store(); log(`You end the run at square ${square}.`);
+  health = maxHealth(); shop.head = `Run ended at square ${square}`; shop();
+}
+function wipe() { held = null; save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
 function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); splats = []; dying = []; cam.x = 0; cam.y = -1; }
 
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const act = b.dataset.do;
   if (act === 'start') save.runs ? startRun() : startIntro();
+  if (act === 'resume') resume();
+  if (act === 'restart') restart();
   if (act === 'again') wipe();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);
     if (save.levels[i] >= B.MAX_LEVELS[i] || cost > save.gold) return;
     save.gold -= cost; save.levels[i]++; health = maxHealth(); store(); tune([660, 990], 0.06, 'triangle'); shop(0, `[data-i="${i}"]`);
   }
-  if (act === 'reset') { if (b.dataset.sure) wipe(); else { b.dataset.sure = 1; b.textContent = 'Press again to erase all gold and gear'; } }
+  if (act === 'reset') { if (!b.dataset.sure) { b.dataset.sure = performance.now(); b.textContent = 'Press again to erase all gold and gear'; } else if (performance.now() - b.dataset.sure > 500) wipe(); }   // a double tap is not a yes
 });
 
 // ---- Input ----
@@ -391,6 +409,9 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); mode === 'intro' ? nextLine() : clickSquare(); } });
 $('sound').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="on" d="M16 8h2v8h-2zM20 5h2v14h-2z"/><path class="off" d="M15 8l1.500-1.500 6 9L21 17z M21 6.500L22.500 8l-6 9L15 15.500z"/></svg>';
 $('music').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4h12v13h-5v-4h2V8h-6v12H4v-5h4z"/><path class="off" d="M3 4.500L4.500 3 21 19.500 19.500 21z" stroke="#4a4034" stroke-width="1.500"/></svg>';
+$('menu').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18v4H3zM3 10h18v4H3zM3 16h18v4H3z"/></svg>';
+$('menu').addEventListener('click', openMenu);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.repeat) held ? resume() : openMenu(); });
 const showSound = () => { for (const k of ['sound', 'music']) $(k).setAttribute('aria-pressed', save[k]); };
 $('sound').addEventListener('click', () => { save.sound = !save.sound; showSound(); store(); beep(660, 0.08, 'triangle'); });
 $('music').addEventListener('click', () => { save.music = !save.music; showSound(); store(); playMusic(); setMusic(); });
