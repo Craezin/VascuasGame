@@ -8,15 +8,32 @@ const Balance = {
   maxHit: level => Math.round(10 * 1.55 ** level),
   block: level => 1 - 0.84 ** level,               // share of damage armour stops
   maxHealth: level => Math.round(100 * 1.2 ** level),
-  // Cost to go from this level to the next. Every upgrade starts at 25 and its last level costs 12,800.
-  price: (level, upgrade) => Math.round(25 * 512 ** (level / (Balance.MAX_LEVELS[upgrade] - 1)) / 5) * 5,
+  // Cost to go from this level to the next. Every upgrade starts at 25 and its last level costs 38,400.
+  price: (level, upgrade) => Math.round(25 * 1536 ** (level / (Balance.MAX_LEVELS[upgrade] - 1)) / 5) * 5,
+
+  // Random loot. Every slain monster rolls once for each item. All of it is lost when the run ends.
+  LOOT: [
+    { id: 'chicken', name: 'Chicken Tenders', chance: 1 / 25 },   // restores a share of full health right away
+    { id: 'sword', name: 'Excalibur', chance: 1 / 40 },           // takes the weapon's place for a while
+    { id: 'armour', name: 'Old God Armor', chance: 1 / 40 },      // takes the armour's place for a while
+    { id: 'ring', name: 'Ring of Wealth', chance: 1 / 100 },      // more gold for the rest of the run, one per run
+  ],
+  LOOT_LEVEL: 9,                                   // Excalibur and Old God Armor: one above Elder Runite
+  LOOT_SQUARES: 10,                                // and how many squares they last
+  CHICKEN: 0.25,
+  RING: 2,
+  rollLoot: (held, random = Math.random) => Balance.LOOT.filter(l => random() < l.chance && !(l.id === 'ring' && held.ring)),
+
+  // Elvargo flies over and burns you, which ends the run. Rolled on reaching each square except the last.
+  FLYOVER: 1 / 1000,
+  fliesOver: (square, random = Math.random) => square < Balance.WIN_SQUARE && random() < Balance.FLYOVER,
 
   isBoss: square => square % 10 === 0,
 
   monster(square) {
     const boss = square % 10 === 0;
     const health = 11 * 1.02 ** square * (1 + square * 0.05);
-    const hit = 5 * 1.01 ** square * (1 + square * 0.03);
+    const hit = 5 * 1.014 ** square * (1 + square * 0.03);
     return {
       boss,
       health: Math.round(health * (boss ? 3 : 1)),

@@ -40,10 +40,15 @@ header button[aria-pressed=true] .off,header button[aria-pressed=false] .on{disp
 footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8px 10px}
 /* the log's height is always a whole number of text lines, plus 12px of padding and border */
 #log{background:#1f1a13;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);padding:4px 8px;height:84px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:18px;line-height:18px;text-shadow:1px 1px #000}
-#log p{margin:0;flex:none;overflow-wrap:anywhere}#log span{color:var(--gold);white-space:nowrap}#log .good{color:#8fc4ff}#log .bad{color:#ff9a86}
-#gear{display:flex;gap:6px}
+#log p{margin:0;flex:none;overflow-wrap:anywhere}#log span{color:var(--gold);white-space:nowrap}#log .item{color:#ff981f}#log .good{color:#8fc4ff}#log .bad{color:#ff9a86}
+#gear{position:relative;display:flex;gap:6px}
 #gear div{width:52px;height:84px;background:#2f281f;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);display:grid;justify-items:center;align-content:center;font:400 22px/1 Jersey,Verdana,sans-serif;color:var(--gold)}
 #gear canvas{width:36px;height:36px;image-rendering:pixelated}
+/* the Ring of Wealth sits on the edge of the map, above the gear it goes with */
+#gear #ring{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%);width:52px;height:52px;background:#2f281fe6;pointer-events:none}
+#gear .broke{animation:broke .5s steps(5)}
+@keyframes broke{0%{background:#fff}20%{transform:translate(-3px,2px)}40%{transform:translate(3px,-2px)}60%{transform:translate(-2px,-1px)}80%{transform:translate(2px,1px)}}
+@media(prefers-reduced-motion:reduce){#gear .broke{animation:none}}
 
 /* the intro borrows the footer for a chat box and hides the game's own bars */
 .scene .stat,.scene #track,.scene #menu{visibility:hidden}.scene #where,.scene #log,.scene #gear{display:none}.scene #stage{background:#000}
@@ -84,8 +89,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #card{display:block;width:min(100%,max(180px,100vh - 330px));height:auto;aspect-ratio:1;margin:0 auto 10px;border:3px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);background:#2f281f;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #panel #cardnote{margin:6px 0 0;min-height:24px;text-align:center;color:var(--dim)}
-@media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:66px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}
-@media(max-width:480px){header{column-gap:4px;padding-left:6px;padding-right:4px}header .icon{width:24px;height:24px}.stat{gap:4px}.stat>b{font-size:24px}header button{width:40px;padding:8px 6px}header{grid-template-columns:minmax(0,1fr) auto 40px 40px 40px}#hpbar b{font-size:20px}#gear{gap:4px}#gear div{width:40px}#gear canvas{width:32px;height:32px}footer{gap:6px;padding:6px}#log{font-size:17px;line-height:17px;padding:4px 6px}
+@media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:66px}#gear canvas{width:26px;height:26px}#gear #ring{width:40px;height:40px}#panel{padding:8px 12px}}
+@media(max-width:480px){header{column-gap:4px;padding-left:6px;padding-right:4px}header .icon{width:24px;height:24px}.stat{gap:4px}.stat>b{font-size:24px}header button{width:40px;padding:8px 6px}header{grid-template-columns:minmax(0,1fr) auto 40px 40px 40px}#hpbar b{font-size:20px}#gear{gap:4px}#gear div{width:40px}#gear #ring{width:44px;height:44px;bottom:calc(100% + 12px)}#gear canvas{width:32px;height:32px}footer{gap:6px;padding:6px}#log{font-size:17px;line-height:17px;padding:4px 6px}
 #panel li{grid-template-columns:36px minmax(0,1fr) auto}#panel li canvas{width:36px;height:36px}}
-@media(max-width:480px) and (min-height:561px){#log,#gear div{height:97px}}
-@media(max-width:480px) and (max-height:560px){#log,#gear div{height:63px}}
+@media(max-width:480px) and (min-height:561px){#log,#gear div:not(#ring){height:97px}}
+@media(max-width:480px) and (max-height:560px){#log,#gear div:not(#ring){height:63px}}
