@@ -358,6 +358,12 @@ const Art = (() => {
   function flame(x, y, s, t) { const f = Math.sin(t * 9 + x * 20) * 0.04; poly('#ff7a1a', x - 0.13 * s, y, x + 0.13 * s, y, x + f, y - 0.5 * s); poly('#ffe14a', x - 0.07 * s, y, x + 0.07 * s, y, x + f * 0.6, y - 0.28 * s); }
   function brazier(t) { shadow(0.26); limb('#2e2a36', 0, 0, 0, -0.5, 0.1); poly('#3e3948', -0.24, -0.66, 0.24, -0.66, 0.13, -0.46, -0.13, -0.46); flame(0, -0.64, 1.1, t); }
   function banner(t) { shadow(0.2); limb('#6a4726', 0, 0, 0, -1.5, 0.08); const s = Math.sin(t * 2) * 0.03; poly('#8c1f2c', 0, -1.45, 0.48, -1.42, 0.46 + s, -0.75, 0.24 + s, -0.88, 0.02, -0.72); poly('#eab52a', 0.24, -1.3, 0.34, -1.14, 0.24, -0.98, 0.14, -1.14); }
+  function flag(t) {                                // marks the best run: gold, flying to the right
+    const w = i => Math.sin(t * 4 - i * 1.6) * 0.04;
+    shadow(0.16); limb('#6a4726', 0, 0, 0, -1.4, 0.08); blob('#ffe27a', 0, -1.42, 0.07, 0.07, 6);
+    poly('#ffd23c', 0.03, -1.36, 0.36, -1.33 + w(1), 0.36, -0.93 + w(1), 0.03, -0.92); poly('#d99a1c', 0.36, -1.33 + w(1), 0.74, -1.36 + w(2), 0.58, -1.14 + w(2), 0.74, -0.94 + w(2), 0.36, -0.93 + w(1));
+    poly('#7a1c12', 0.29, -1.29 + w(1), 0.35, -1.18 + w(1), 0.46, -1.17 + w(1), 0.38, -1.09 + w(1), 0.41, -0.98 + w(1), 0.29, -1.04 + w(1), 0.17, -0.98 + w(1), 0.2, -1.09 + w(1), 0.12, -1.17 + w(1), 0.23, -1.18 + w(1));
+  }
   function bones() { limb('#d8cfb0', -0.2, 0, 0.15, -0.1, 0.06); limb('#c4ba98', -0.12, -0.12, 0.2, 0.02, 0.06); blob('#e2dac0', 0.02, -0.14, 0.11, 0.1, 7); eye(0.0, -0.14, '#1a1420', 0.022); eye(0.07, -0.14, '#1a1420', 0.022); }
   function spire() { shadow(0.4); poly('#33231f', 0, 0.06, 0.4, 0, 0.12, -1.15); poly('#6b514a', 0, 0.06, -0.36, 0, 0.12, -1.15); poly('#ff7a1a', 0.0, -0.1, 0.09, -0.4, 0.05, -0.62, 0.13, -0.38, 0.06, -0.05); }
 
@@ -446,9 +452,9 @@ const Art = (() => {
     c.save(); c.translate(hx, hy); c.scale(u, u); hero(6, 6, { t, walk: 0, moving: false, hit: 0 }); c.restore();
   }
 
-  // ---- The victory card: sunrise over Nickenor, S pixels square, with the hero in their own gear. The bottom is left for the numbers. ----
-  function triumph(S, weapon, armour) {
-    const floor = S * 0.715;
+  // ---- The victory card: sunrise over Nickenor, S pixels wide and H tall, with the hero in their own gear. The bottom is left for the numbers. ----
+  function triumph(S, H, weapon, armour) {
+    const floor = S * 0.69;
     ['#2c2257', '#4a2d6b', '#743a72', '#a34a6c', '#cf6458', '#ea8a4a', '#f7b451', '#ffd873'].forEach((col, i, all) => rect(col, 0, Math.floor(i * S * 0.62 / all.length), S, S));
     glow(S / 2, S * 0.56, S * 0.5, '255,244,190', 0.75); blob('#fff3c0', S / 2, S * 0.56, S * 0.16, S * 0.16, 16);
     ridge('#8a4a68', S, S * 0.66, S * 0.12, S * 0.12, 3, '#a85c6c'); ridge('#5a3a5c', S, S * 0.69, S * 0.06, S * 0.09, 40);
@@ -457,9 +463,9 @@ const Art = (() => {
     const at = (x, y, s, draw) => { c.save(); c.translate(x, y); c.scale(s, s); draw(); c.restore(); };
     at(S * 0.09, S * 0.7, S * 0.12, () => DECOR[1](0.1, 0)); at(S * 0.93, S * 0.7, S * 0.13, () => DECOR[1](0.1, 0));
     const e = S * 0.13; rect('#9fd0ff', S / 2 - e - 2, floor - e * 0.3 - 2, e * 2 + 4, e * 0.6 + 4); rect('#1f6bff', S / 2 - e, floor - e * 0.3, e * 2, e * 0.6);
-    at(S / 2, floor, S * 0.215, () => hero(weapon, armour, { t: 0, walk: 0, moving: false, hit: 0 }));
-    rect('#2b251d', 0, S * 0.83, S, S); rect('#7a6b56', 0, S * 0.83, S, 2);
-    for (const q of [1, 2]) rect('#4a4034', Math.round(S * q / 3), S * 0.85, 1, S * 0.13);
+    at(S / 2, floor, S * 0.205, () => hero(weapon, armour, { t: 0, walk: 0, moving: false, hit: 0 }));
+    rect('#2b251d', 0, S * 0.8, S, H); rect('#7a6b56', 0, S * 0.8, S, 2);
+    for (const q of [1, 2]) for (const y of [0.82, 0.95]) rect('#4a4034', Math.round(S * q / 3), Math.round(S * y), 1, Math.round(S * 0.1));
     c.save(); c.translate(Math.round((S - LOGO.w) / 2), 0); logo(); c.restore();
   }
 
@@ -564,5 +570,5 @@ const Art = (() => {
     if (level === LOOTED) { blob('#1a1026', 0, 0.06, 0.2, 0.15, 9); blob(EYES, 0, 0.06, 0.15, 0.1, 9); poly('#10220d', 0, -0.05, 0.035, 0.06, 0, 0.17, -0.035, 0.06); }
   }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, triumph, sword, heart, chest, charred, LOOT, LOOTED, shatter, dragonShadow, scorch, inferno, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, triumph, sword, heart, chest, charred, LOOT, LOOTED, shatter, dragonShadow, scorch, inferno, flag, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();
