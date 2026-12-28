@@ -50,6 +50,13 @@ const roar = () => { noise(1.5, 300, 1400, 0.4); beep(95, 1.3, 'sawtooth', 0.12,
 const burn = () => { noise(3.6, 900, 3800, 0.28, 170); beep(70, 1, 'sawtooth', 0.06, 0.5); };
 const smash = () => { [2100, 1630, 2740, 1240].forEach((f, i) => beep(f, 0.12, 'triangle', 0.05, 0.6, i * 0.045)); noise(0.35, 5000, 900, 0.2, 14); };
 const munch = () => [0, 0.2, 0.42, 0.62].forEach((at, i) => { noise(0.13, 2600 - i * 350, 700, 0.24, 34, 0.32 + at); beep(150 - i * 12, 0.07, 'triangle', 0.09, 0.6, 0.36 + at); });   // four crunchy bites, softer each time
+// Rare loot: a quick run up the bells, a held chord, then a few twinkles fading away.
+const sparkle = () => {
+  const bell = (f, len, vol, wait) => { beep(f, len, 'sine', vol, 1, wait); beep(f * 2.01, len * 0.5, 'sine', vol * 0.4, 1, wait); };
+  [784, 1047, 1319, 1568, 2093, 2637].forEach((f, i) => bell(f, 0.5, 0.07, i * 0.055));
+  [1047, 1568, 2093].forEach(f => bell(f, 1.3, 0.045, 0.36));
+  [3136, 4186, 2637, 3520, 5274, 4186].forEach((f, i) => bell(f, 0.3, 0.035 - i * 0.004, 0.46 + i * 0.13));
+};
 const tune = (notes, gap, type) => notes.forEach((f, i) => beep(f, gap * 1.8, type, 0.05, 1, i * gap));
 const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); playMusic(); } catch { /* no sound */ } };
 for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, wakeAudio);   // iPhones only allow sound from some of these
@@ -173,7 +180,7 @@ function takeLoot() {
     finds.push({ id, heal, t: -i * 0.35, side: found.length > 1 ? i - (found.length - 1) / 2 : 0 });
     log(`You looted ${name}!`, '', '', name);
   });
-  if (found.length) tune([660, 880, 1109, 1319, 1760], 0.07, 'triangle');
+  if (found.some(l => l.id !== 'chicken')) sparkle(); else if (found.length) tune([660, 880, 1109, 1319, 1760], 0.07, 'triangle');
   for (const id of spent) { breaking.push({ id, t: 0 }); log(`Your ${lootName(id)} broke!`, '', '', lootName(id)); }
   if (spent.length) smash();
   if (found.length || spent.length) gear(spent);
