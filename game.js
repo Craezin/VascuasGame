@@ -129,7 +129,7 @@ function blow() {
 function slay() {
   save.gold += foe.gold; save.kills++; save.best = Math.max(save.best, square);
   dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold: foe.gold, t: 0 });
-  log(`You slay ${foe.look.the}. +${foe.gold.toLocaleString()} gold`, foe.boss ? 'good' : '');
+  log(`You slay ${foe.look.the}.`, foe.boss ? 'good' : '', `+${foe.gold.toLocaleString()} gold`);
   if (square === B.WIN_SQUARE) {
     save.won = true; save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
     return tune([392, 523, 659, 784, 1047, 1319], 0.14, 'triangle');
@@ -222,6 +222,7 @@ function resize() {
   const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
   const css = Math.max(38, Math.min(r.width / 8.4, r.height / 7, 92));
   pixel = css / Math.min(css, 40); tile = css / pixel;       // draw small and scale up, for chunky pixels
+  trimLog();
   canvas.width = W = Math.ceil(r.width / pixel); canvas.height = H = Math.ceil(r.height / pixel);
 }
 new ResizeObserver(resize).observe(canvas);
@@ -310,9 +311,14 @@ function hud() {
     const b = (save.best - i * 10) / 10; el.style.setProperty('--best', b > 0 && b < 1 ? b : -1);
   });
 }
-function log(text, kind = '') {
-  const p = document.createElement('p'); p.textContent = text; p.className = kind; $('log').append(p);
-  while ($('log').children.length > 5) $('log').firstChild.remove();
+function log(text, kind = '', gold = '') {
+  const box = $('log'), p = document.createElement('p'); p.textContent = text; p.className = kind; box.append(p);
+  if (gold) { const g = document.createElement('span'); g.textContent = gold; p.append(' ', g); }
+  trimLog();
+}
+function trimLog() {                                // drop the oldest messages that no longer fit, never half of one
+  const box = $('log'), room = box.clientHeight - 8, used = () => [...box.children].reduce((h, p) => h + p.offsetHeight, 0);
+  while (box.children.length > 5 || (box.children.length > 1 && used() > room)) box.firstChild.remove();
 }
 function icon(el, kind, level = 0) {
   const g = el.getContext('2d'), s = el.width; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s, s); g.translate(s / 2, s / 2); g.scale(s, s); Art.use(g);
