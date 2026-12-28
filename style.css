@@ -38,10 +38,11 @@ header button[aria-pressed=true] .off,header button[aria-pressed=false] .on{disp
 #hint{position:absolute;left:0;right:0;bottom:18px;margin:auto;width:fit-content;padding:6px 14px;background:#000b;font-size:24px;pointer-events:none}
 
 footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8px 10px}
-#log{background:#c8b58a;color:#241a0e;border:2px solid #15110c;padding:4px 8px;height:76px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:19px;line-height:21px}
-#log p{margin:0;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#log .good{color:#0d3f8f}#log .bad{color:#8c1512}
+/* the log's height is always a whole number of text lines, plus 12px of padding and border */
+#log{background:#1f1a13;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);padding:4px 8px;height:84px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:18px;line-height:18px;text-shadow:1px 1px #000}
+#log p{margin:0;flex:none;overflow-wrap:anywhere}#log span{color:var(--gold);white-space:nowrap}#log .good{color:#8fc4ff}#log .bad{color:#ff9a86}
 #gear{display:flex;gap:6px}
-#gear div{width:52px;height:76px;background:#2f281f;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);display:grid;justify-items:center;align-content:center;font:400 22px/1 Jersey,Verdana,sans-serif;color:var(--gold)}
+#gear div{width:52px;height:84px;background:#2f281f;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);display:grid;justify-items:center;align-content:center;font:400 22px/1 Jersey,Verdana,sans-serif;color:var(--gold)}
 #gear canvas{width:36px;height:36px;image-rendering:pixelated}
 
 /* the intro borrows the footer for a chat box and hides the game's own bars */
@@ -72,7 +73,17 @@ button.wide{width:100%;margin-top:8px}
 button.go{width:100%;font-size:30px;min-height:56px}
 button.quiet{display:block;margin:8px auto -6px;background:none;border:0;color:var(--dim);font:inherit;font-size:19px;min-height:44px;padding:0 12px;cursor:pointer;text-decoration:underline}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* the title screen: the logo over Nickenor at night */
+#night{display:none}
+#overlay.splash{background:#000;place-items:start center;padding-top:max(12px,calc(24vh - 40px))}
+.splash #night{display:block;position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.splash #panel{position:relative;width:min(100%,760px);background:none;border:0;box-shadow:none;text-align:center}
+#logo{display:block;width:min(100%,max(80vh,320px));image-rendering:pixelated;margin:0 auto clamp(16px,6vh,48px)}
+.splash button.go{width:min(100%,280px)}
 .score{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 14px;text-align:center}
 .score div{background:#2f281f;padding:8px 4px;font-size:19px;color:var(--dim)}.score b{display:block;font:400 34px/1 Jersey,Verdana,sans-serif;color:var(--ink)}
-@media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:54px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}
-@media(max-width:480px){header{column-gap:4px;padding-left:6px;padding-right:4px}header .icon{width:24px;height:24px}.stat{gap:4px}.stat>b{font-size:24px}header button{width:40px;padding:8px 6px}header{grid-template-columns:minmax(0,1fr) auto 40px 40px 40px}#hpbar b{font-size:20px}#gear div{width:44px}footer{gap:8px}#panel li{grid-template-columns:36px minmax(0,1fr) auto}#panel li canvas{width:36px;height:36px}}
+@media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:66px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}
+@media(max-width:480px){header{column-gap:4px;padding-left:6px;padding-right:4px}header .icon{width:24px;height:24px}.stat{gap:4px}.stat>b{font-size:24px}header button{width:40px;padding:8px 6px}header{grid-template-columns:minmax(0,1fr) auto 40px 40px 40px}#hpbar b{font-size:20px}#gear{gap:4px}#gear div{width:40px}#gear canvas{width:32px;height:32px}footer{gap:6px;padding:6px}#log{font-size:17px;line-height:17px;padding:4px 6px}
+#panel li{grid-template-columns:36px minmax(0,1fr) auto}#panel li canvas{width:36px;height:36px}}
+@media(max-width:480px) and (min-height:561px){#log,#gear div{height:97px}}
+@media(max-width:480px) and (max-height:560px){#log,#gear div{height:63px}}

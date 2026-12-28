@@ -129,7 +129,7 @@ function blow() {
 function slay() {
   save.gold += foe.gold; save.kills++; save.best = Math.max(save.best, square);
   dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold: foe.gold, t: 0 });
-  log(`You slay ${foe.look.the}. +${foe.gold.toLocaleString()} gold`, foe.boss ? 'good' : '');
+  log(`You slay ${foe.look.the}.`, foe.boss ? 'good' : '', `+${foe.gold.toLocaleString()} gold`);
   if (square === B.WIN_SQUARE) {
     save.won = true; save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
     return tune([392, 523, 659, 784, 1047, 1319], 0.14, 'triangle');
@@ -144,11 +144,16 @@ function fallen() {
   save.run = null; store(); mode = 'fallen'; timer = 1.3; tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
 }
 
-// ---- Intro: plays once, before the very first run of a new save ----
+// ---- Intro: plays between the title screen and the welcome, before the very first run of a new save ----
 const LINES = [
   ['Nick', 'Hey boss, could I get some time off?'],
+  ['Boss', 'Time off? What for?'],
   ['Nick', 'I need to go save the world in Nickenor.'],
-  ['Boss', 'If you must.']];
+  ['Boss', 'Are you serious?'],
+  ['Nick', 'Yes. I need two weeks.'],
+  ['Boss', 'But we have the big meeting on Monday.'],
+  ['Nick', 'There is a dragon, boss.'],
+  ['Boss', 'If you must.', 'sigh']];                // the boss thinks this one over first
 const NICK_STOP = -0.45, NICK_OUT = -4;
 let intro = null;                                   // line -1: Nick walks in. After the last line he walks out.
 function startIntro() {
@@ -164,12 +169,12 @@ function say() {
 function nextLine() {
   if (mode !== 'intro' || $('next').hidden) return;
   intro.line++;
-  if (LINES[intro.line]?.[0] === 'Boss') { $('speaker').textContent = 'Boss'; $('line').textContent = '...'; $('next').hidden = true; intro.wait = 1.1; }   // the boss thinks it over
+  if (LINES[intro.line]?.[2]) { $('speaker').textContent = 'Boss'; $('line').textContent = '...'; $('next').hidden = true; intro.wait = 1.1; }
   else say();
 }
 function endIntro() {
   if (mode !== 'intro') return;
-  intro = null; $('talk').hidden = true; $('app').classList.remove('scene'); startRun();
+  intro = null; $('talk').hidden = true; $('app').classList.remove('scene'); welcome();
 }
 function updateIntro(dt) {
   intro.t += dt;
@@ -217,6 +222,7 @@ function resize() {
   const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
   const css = Math.max(38, Math.min(r.width / 8.4, r.height / 7, 92));
   pixel = css / Math.min(css, 40); tile = css / pixel;       // draw small and scale up, for chunky pixels
+  trimLog();
   canvas.width = W = Math.ceil(r.width / pixel); canvas.height = H = Math.ceil(r.height / pixel);
 }
 new ResizeObserver(resize).observe(canvas);
@@ -254,7 +260,14 @@ function nameTag(text, x, y) {                      // gold with a hard black sh
   ctx.fillStyle = '#000'; for (const [i, j] of [[1, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) ctx.fillText(text, x + i, y + j);
   ctx.fillStyle = '#ffd23c'; ctx.fillText(text, x, y);
 }
+function renderTitle() {
+  const el = $('night'), w = el.clientWidth, h = el.clientHeight, dot = Math.max(2, Math.round(Math.min(w, h) / 190)), cw = Math.ceil(w / dot), ch = Math.ceil(h / dot);
+  if (!w || !h) return;
+  if (el.width !== cw || el.height !== ch) { el.width = cw; el.height = ch; }
+  Art.use(el.getContext('2d')); Art.night(cw, ch, calm.matches ? 0 : clock);
+}
 function render() {
+  if (!$('overlay').hidden && $('overlay').className === 'splash') return renderTitle();
   if (!stops || !W) return;
   Art.use(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (mode === 'intro') return renderIntro();
@@ -305,9 +318,14 @@ function hud() {
     const b = (save.best - i * 10) / 10; el.style.setProperty('--best', b > 0 && b < 1 ? b : -1);
   });
 }
-function log(text, kind = '') {
-  const p = document.createElement('p'); p.textContent = text; p.className = kind; $('log').append(p);
-  while ($('log').children.length > 5) $('log').firstChild.remove();
+function log(text, kind = '', gold = '') {
+  const box = $('log'), p = document.createElement('p'); p.textContent = text; p.className = kind; box.append(p);
+  if (gold) { const g = document.createElement('span'); g.textContent = gold; p.append(' ', g); }
+  trimLog();
+}
+function trimLog() {                                // drop the oldest messages that no longer fit, never half of one
+  const box = $('log'), room = box.clientHeight - 8, used = () => [...box.children].reduce((h, p) => h + p.offsetHeight, 0);
+  while (box.children.length > 5 || (box.children.length > 1 && used() > room)) box.firstChild.remove();
 }
 function icon(el, kind, level = 0) {
   const g = el.getContext('2d'), s = el.width; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s, s); g.translate(s / 2, s / 2); g.scale(s, s); Art.use(g);
@@ -329,18 +347,25 @@ const UPGRADES = [
   { label: 'Vitality', icon: 'heart', name: () => 'Vitality', now: l => `${B.maxHealth(l)} health`, next: l => B.maxHealth(l) }];
 
 function openPanel(html, focusOn) {
-  mode = 'menu'; $('hint').hidden = true; $('panel').innerHTML = html; $('overlay').hidden = false;
-  $('panel').querySelectorAll('canvas').forEach(el => icon(el, el.dataset.icon, +el.dataset.level || 0));
+  mode = 'menu'; $('hint').hidden = true; $('panel').innerHTML = html; $('overlay').hidden = false; $('overlay').className = '';
+  $('panel').querySelectorAll('canvas[data-icon]').forEach(el => icon(el, el.dataset.icon, +el.dataset.level || 0));
   (focusOn && $('panel').querySelector(focusOn + ':not(:disabled)') || $('panel')).focus({ preventScroll: true }); gear(); hud();
 }
 const closePanel = () => { $('overlay').hidden = true; if (save.runs === 1 && square === 1) $('hint').hidden = false; };
 const purse = () => `<div class="purse"><canvas class="icon" data-icon="coin" width="24" height="24"></canvas>${save.gold.toLocaleString()}</div>`;
 
 function title() {
-  openPanel(`<h1>Project Vascuas</h1>
-    <p>Click a blue square to walk there and fight what waits beside it. Every kill pays gold, and every tenth square holds a boss.</p>
-    <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon Elvargo at square 100 to win.</p>
-    <button class="do go" data-do="start">Start Game</button>`);
+  openPanel(`<h1><canvas id="logo" role="img" aria-label="Project Vascuas" width="${Art.LOGO.w}" height="${Art.LOGO.h}"></canvas></h1>
+    <button class="do go" data-do="start">Continue</button>`);
+  $('overlay').className = 'splash'; Art.use($('logo').getContext('2d')); Art.logo();
+}
+function welcome() {
+  openPanel(`<h1>Welcome to Project Vascuas!</h1>
+    <p>Your time off is approved, but two weeks of PTO won't last forever. Slay the dragon Elvargo and save Nickenor before it runs out!</p>
+    <p>You are Vascuas, the hero of this virtual world. Click the blue squares to hunt down monsters, then spend their gold on stronger weapons and armor.</p>
+    <p>Your wounds won't heal during a run. If you fall, you keep your gold and gear and can set out again.</p>
+    <p>The world is depending on you!</p>
+    <button class="do go" data-do="begin">Begin your adventure</button>`);
 }
 function shop(fellAt, focusOn) {
   if (fellAt) shop.head = `You fell at square ${fellAt}`;
@@ -386,6 +411,7 @@ $('panel').addEventListener('click', e => {
   if (act === 'start') save.runs ? startRun() : startIntro();
   if (act === 'resume') resume();
   if (act === 'restart') restart();
+  if (act === 'begin') startRun();
   if (act === 'again') wipe();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);
