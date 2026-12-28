@@ -72,6 +72,11 @@ button.wide{width:100%;margin-top:8px}
 button.go{width:100%;font-size:30px;min-height:56px}
 button.quiet{display:block;margin:8px auto -6px;background:none;border:0;color:var(--dim);font:inherit;font-size:19px;min-height:44px;padding:0 12px;cursor:pointer;text-decoration:underline}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* the title screen: the logo on black */
+#overlay.splash{background:#000}
+.splash #panel{width:min(100%,760px);background:none;border:0;box-shadow:none;text-align:center}
+#logo{display:block;width:100%;image-rendering:pixelated;margin-bottom:clamp(20px,8vh,64px)}
+.splash button.go{width:min(100%,280px)}
 .score{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 14px;text-align:center}
 .score div{background:#2f281f;padding:8px 4px;font-size:19px;color:var(--dim)}.score b{display:block;font:400 34px/1 Jersey,Verdana,sans-serif;color:var(--ink)}
 @media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:54px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}

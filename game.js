@@ -144,11 +144,16 @@ function fallen() {
   save.run = null; store(); mode = 'fallen'; timer = 1.3; tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
 }
 
-// ---- Intro: plays once, before the very first run of a new save ----
+// ---- Intro: plays between the title screen and the welcome, before the very first run of a new save ----
 const LINES = [
   ['Nick', 'Hey boss, could I get some time off?'],
+  ['Boss', 'Time off? What for?'],
   ['Nick', 'I need to go save the world in Nickenor.'],
-  ['Boss', 'If you must.']];
+  ['Boss', 'Are you serious?'],
+  ['Nick', 'Yes. I need two weeks.'],
+  ['Boss', 'But we have the big meeting on Monday.'],
+  ['Nick', 'There is a dragon, boss.'],
+  ['Boss', 'If you must.', 'sigh']];                // the boss thinks this one over first
 const NICK_STOP = -0.45, NICK_OUT = -4;
 let intro = null;                                   // line -1: Nick walks in. After the last line he walks out.
 function startIntro() {
@@ -164,12 +169,12 @@ function say() {
 function nextLine() {
   if (mode !== 'intro' || $('next').hidden) return;
   intro.line++;
-  if (LINES[intro.line]?.[0] === 'Boss') { $('speaker').textContent = 'Boss'; $('line').textContent = '...'; $('next').hidden = true; intro.wait = 1.1; }   // the boss thinks it over
+  if (LINES[intro.line]?.[2]) { $('speaker').textContent = 'Boss'; $('line').textContent = '...'; $('next').hidden = true; intro.wait = 1.1; }
   else say();
 }
 function endIntro() {
   if (mode !== 'intro') return;
-  intro = null; $('talk').hidden = true; $('app').classList.remove('scene'); startRun();
+  intro = null; $('talk').hidden = true; $('app').classList.remove('scene'); welcome();
 }
 function updateIntro(dt) {
   intro.t += dt;
@@ -329,18 +334,25 @@ const UPGRADES = [
   { label: 'Vitality', icon: 'heart', name: () => 'Vitality', now: l => `${B.maxHealth(l)} health`, next: l => B.maxHealth(l) }];
 
 function openPanel(html, focusOn) {
-  mode = 'menu'; $('hint').hidden = true; $('panel').innerHTML = html; $('overlay').hidden = false;
-  $('panel').querySelectorAll('canvas').forEach(el => icon(el, el.dataset.icon, +el.dataset.level || 0));
+  mode = 'menu'; $('hint').hidden = true; $('panel').innerHTML = html; $('overlay').hidden = false; $('overlay').className = '';
+  $('panel').querySelectorAll('canvas[data-icon]').forEach(el => icon(el, el.dataset.icon, +el.dataset.level || 0));
   (focusOn && $('panel').querySelector(focusOn + ':not(:disabled)') || $('panel')).focus({ preventScroll: true }); gear(); hud();
 }
 const closePanel = () => { $('overlay').hidden = true; if (save.runs === 1 && square === 1) $('hint').hidden = false; };
 const purse = () => `<div class="purse"><canvas class="icon" data-icon="coin" width="24" height="24"></canvas>${save.gold.toLocaleString()}</div>`;
 
 function title() {
-  openPanel(`<h1>Project Vascuas</h1>
-    <p>Click a blue square to walk there and fight what waits beside it. Every kill pays gold, and every tenth square holds a boss.</p>
-    <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon Elvargo at square 100 to win.</p>
-    <button class="do go" data-do="start">Start Game</button>`);
+  openPanel(`<h1><canvas id="logo" role="img" aria-label="Project Vascuas" width="${Art.LOGO.w}" height="${Art.LOGO.h}"></canvas></h1>
+    <button class="do go" data-do="start">Continue</button>`);
+  $('overlay').className = 'splash'; Art.use($('logo').getContext('2d')); Art.logo();
+}
+function welcome() {
+  openPanel(`<h1>Welcome to Project Vascuas!</h1>
+    <p>Your time off is approved, but two weeks of PTO won't last forever. Slay the dragon Elvargo and save Nickenor before it runs out!</p>
+    <p>You are Vascuas, the hero of this virtual world. Click the blue squares to hunt down monsters, then spend their gold on stronger weapons and armor.</p>
+    <p>Your wounds won't heal during a run. If you fall, you keep your gold and gear and can set out again.</p>
+    <p>The world is depending on you!</p>
+    <button class="do go" data-do="begin">Begin your adventure</button>`);
 }
 function shop(fellAt, focusOn) {
   if (fellAt) shop.head = `You fell at square ${fellAt}`;
@@ -386,6 +398,7 @@ $('panel').addEventListener('click', e => {
   if (act === 'start') save.runs ? startRun() : startIntro();
   if (act === 'resume') resume();
   if (act === 'restart') restart();
+  if (act === 'begin') startRun();
   if (act === 'again') wipe();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);

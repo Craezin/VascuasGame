@@ -58,11 +58,11 @@ const Art = (() => {
     c.restore();
   }
 
-  // o: skin, top, legs, helm, horn, plume, blade, shield, bony, robe, cape, crown, hood, tie, jacket
+  // o: skin, top, legs, helm, horn, plume, blade, shield, bony, robe, cape, crown, hood, tie, jacket, glasses, fat
   function person(o, a) {
     const step = Math.sin(a.walk) * (a.moving ? 0.17 : 0), bob = a.moving ? Math.abs(Math.cos(a.walk)) * 0.05 : Math.sin(a.t * 2.4) * 0.012;
-    const lw = o.bony ? 0.08 : 0.17, skin = o.skin || '#d9a070';
-    shadow(0.36);
+    const lw = o.bony ? 0.08 : o.fat ? 0.25 : 0.17, skin = o.skin || '#d9a070', out = o.fat ? 0.17 : 0;   // out: how far the arms sit from the body
+    shadow(o.fat ? 0.5 : 0.36);
     if (o.cape) poly(shade(o.cape, -0.15), -0.16, -1.02 - bob, 0.1, -1.02 - bob, -0.1, -0.12, -0.44 - step * 0.5, -0.1);
     if (o.robe) {
       poly(shade(o.top, -0.22), -0.2, -0.95, 0.2, -0.95, 0.34, 0, -0.34, 0);
@@ -74,7 +74,7 @@ const Art = (() => {
       poly(shade(o.boots || '#4a3220', -0.2), 0 - step, 0.0, 0.22 - step, 0, 0.16 - step, -0.12, 0.01 - step, -0.12);
     }
     c.save(); c.translate(0, -bob);
-    limb(o.bony ? skin : shade(o.top, -0.15), 0.18, -0.93, 0.34, -0.62, lw * 0.9, lw * 0.75);
+    limb(o.bony ? skin : shade(o.top, -0.15), 0.18 + out / 2, -0.93, 0.34 + out, -0.62, lw * 0.9, lw * 0.75);
     if (o.shield) { blob(o.shield, 0.36, -0.62, 0.17, 0.25, 6, 0.52); blob(shade(o.shield, 0.35), 0.36, -0.62, 0.06, 0.08, 4); }
     if (o.bony) {
       limb(skin, 0, -0.98, 0, -0.5, 0.07);
@@ -85,13 +85,18 @@ const Art = (() => {
       poly(shade(o.top, 0.1), 0, -1.02, -0.23, -0.98, -0.17, -0.5, 0, -0.5);
       poly(shade(o.legs, -0.4), -0.18, -0.57, 0.18, -0.57, 0.17, -0.49, -0.17, -0.49);
     }
+    if (o.fat) { blob(o.top, 0.04, -0.7, 0.44, 0.34, 10, 0.2); poly(shade(o.legs, -0.4), -0.25, -0.5, 0.29, -0.5, 0.24, -0.41, -0.2, -0.41); }
     if (o.jacket) poly('#e9e6dc', -0.05, -1.01, 0.17, -1.0, 0.08, -0.6);
     if (o.tie) { poly(o.tie, 0.03, -1.0, 0.11, -1.0, 0.13, -0.68, 0.08, -0.6, 0.03, -0.68); poly(shade(o.tie, -0.3), 0.03, -1.0, 0.11, -1.0, 0.07, -0.93); }
     if (o.shoulder) { blob(o.shoulder, -0.23, -0.96, 0.13, 0.11, 6); blob(shade(o.shoulder, -0.15), 0.23, -0.95, 0.11, 0.1, 6); }
     // head
-    blob(skin, 0.02, -1.17, 0.17, 0.19, 8, 0.3);
+    if (o.fat) { blob(shade(skin, -0.1), 0.04, -1.04, 0.18, 0.1, 8); blob(skin, 0.02, -1.16, 0.21, 0.2, 8, 0.3); }
+    else blob(skin, 0.02, -1.17, 0.17, 0.19, 8, 0.3);
     if (o.bony) { eye(0.05, -1.18, '#1a1420', 0.04); eye(0.14, -1.18, '#1a1420', 0.035); if (o.eyes) { eye(0.05, -1.18, o.eyes, 0.022); eye(0.14, -1.18, o.eyes, 0.02); } }
-    else { eye(0.06, -1.16, o.eyes || '#22160e', 0.022); eye(0.14, -1.16, o.eyes || '#22160e', 0.022); }
+    else if (o.glasses) {
+      poly(o.glasses, -0.15, -1.2, 0, -1.2, 0, -1.165, -0.15, -1.165);
+      for (const x of [0.055, 0.185]) { eye(x, -1.16, o.glasses, 0.07); eye(x, -1.16, '#e4eef2', 0.043); eye(x + 0.012, -1.155, '#22160e', 0.022); }
+    } else { eye(0.06, -1.16, o.eyes || '#22160e', 0.022); eye(0.14, -1.16, o.eyes || '#22160e', 0.022); }
     if (o.hair) poly(o.hair, -0.17, -1.08, -0.18, -1.27, -0.04, -1.4, 0.14, -1.35, 0.19, -1.25, -0.02, -1.24, -0.07, -1.08);
     if (o.bald) { poly(o.bald, -0.17, -1.06, -0.19, -1.22, -0.1, -1.25, -0.06, -1.06); poly(o.bald, 0.05, -1.11, 0.19, -1.11, 0.21, -1.05, 0.03, -1.05); }
     if (o.hood) poly(o.hood, -0.24, -0.95, -0.22, -1.26, 0, -1.46, 0.2, -1.32, 0.0, -1.3, -0.05, -1.0);
@@ -105,10 +110,10 @@ const Art = (() => {
     if (o.horn) { poly(o.horn, -0.16, -1.34, -0.3, -1.6, -0.05, -1.42); poly(shade(o.horn, -0.2), 0.12, -1.36, 0.3, -1.6, 0.19, -1.28); }
     if (o.crown) poly(o.crown, -0.18, -1.27, -0.22, -1.5, -0.09, -1.38, 0.01, -1.56, 0.1, -1.38, 0.23, -1.5, 0.19, -1.27);
     // weapon arm swings with the attack
-    const swing = Math.sin(a.hit * Math.PI), hx = -0.26 + swing * 0.62, hy = -0.6 - swing * 0.2;
+    const swing = Math.sin(a.hit * Math.PI), hx = -0.26 - out + swing * (0.62 + out), hy = -0.6 - swing * 0.2;
     if (o.staff) { limb('#4c3560', hx, 0, hx + 0.02, -1.35, 0.07); blob(o.staff, hx + 0.02, -1.45, 0.12 + Math.sin(a.t * 5) * 0.015, undefined, 6); }
     else if (o.blade) sword(o.blade, hx, hy, -0.35 + swing * 1.9, o.len || 0.72, o.wide || 0.13, o.glow, o.guard);
-    limb(o.bony ? skin : o.top, -0.2, -0.93, hx, hy, lw * 0.95, lw * 0.75);
+    limb(o.bony ? skin : o.top, -0.2 - out / 2, -0.93, hx, hy, lw * 0.95, lw * 0.75);
     blob(o.bony ? skin : o.glove || skin, hx, hy, 0.07, 0.07, 6);
     c.restore();
   }
@@ -295,8 +300,29 @@ const Art = (() => {
   function bones() { limb('#d8cfb0', -0.2, 0, 0.15, -0.1, 0.06); limb('#c4ba98', -0.12, -0.12, 0.2, 0.02, 0.06); blob('#e2dac0', 0.02, -0.14, 0.11, 0.1, 7); eye(0.0, -0.14, '#1a1420', 0.022); eye(0.07, -0.14, '#1a1420', 0.022); }
   function spire() { shadow(0.4); poly('#33231f', 0, 0.06, 0.4, 0, 0.12, -1.15); poly('#6b514a', 0, 0.06, -0.36, 0, 0.12, -1.15); poly('#ff7a1a', 0.0, -0.1, 0.09, -0.4, 0.05, -0.62, 0.13, -0.38, 0.06, -0.05); }
 
+  // ---- The title logo, in hand-set 7 by 8 pixel letters ----
+  const GLYPHS = {
+    P: '1111110 1100011 1100011 1111110 1100000 1100000 1100000 1100000', R: '1111110 1100011 1100011 1111110 1101100 1100110 1100011 1100011',
+    O: '0111110 1100011 1100011 1100011 1100011 1100011 1100011 0111110', J: '0001111 0000011 0000011 0000011 0000011 1100011 1100011 0111110',
+    E: '1111111 1100000 1100000 1111100 1100000 1100000 1100000 1111111', C: '0111110 1100011 1100000 1100000 1100000 1100000 1100011 0111110',
+    T: '1111111 0011000 0011000 0011000 0011000 0011000 0011000 0011000', V: '1100011 1100011 1100011 1100011 0110110 0110110 0011100 0001000',
+    A: '0011100 0110110 1100011 1100011 1111111 1100011 1100011 1100011', S: '0111110 1100011 1100000 0111110 0000011 0000011 1100011 0111110',
+    U: '1100011 1100011 1100011 1100011 1100011 1100011 1100011 0111110' };
+  const LOGO = { w: 244, h: 74 };
+  function logo() {
+    const word = (text, x, y, s, colors, side) => {
+      const cells = [...text].flatMap((ch, i) => GLYPHS[ch].split(' ').flatMap((row, r) => [...row].map((on, k) => +on && [x + (i * 8 + k) * s, y + r * s, r]).filter(Boolean)));
+      const each = (col, dx, dy, grow = 0) => { for (const [cx, cy, r] of cells) rect(col || colors[r], cx + dx - grow, cy + dy - grow, s + grow * 2, s + grow * 2); };
+      for (let d = s + 1; d > 0; d--) each(d > s ? '#0b1a3d' : side, 0, d, 1);      // the solid edge below the letters
+      each('#0b1a3d', 0, 0, 1); each('', 0, 0);
+      for (const [cx, cy] of cells) if (!cells.some(q => q[0] === cx && q[1] === cy - s)) rect('#fffbe0', cx, cy, s, 1);   // light on every top edge
+    };
+    word('PROJECT', 67, 4, 2, Array(8).fill('#9fd0ff'), '#1f5fd0');
+    word('VASCUAS', 12, 32, 4, ['#fff0a0', '#ffe45c', '#ffd23c', '#ffbe2c', '#ffa21f', '#f8821a', '#e85f18', '#d04416'], '#7a1c12');
+  }
+
   // ---- The intro: an office seen from the side. The floor is y = 0, and x0 to y1 is the part on screen. ----
-  const NICK = { top: '#8fb4d8', legs: '#3c4256', boots: '#2a211c', tie: '#c0392b', hair: '#5a3a1e' };
+  const NICK = { top: '#8fb4d8', legs: '#3c4256', boots: '#2a211c', tie: '#c0392b', hair: '#5a3a1e', glasses: '#111114', fat: 1 };
   const BOSS = { skin: '#d59a78', top: '#3b3f4d', legs: '#2c303c', jacket: 1, tie: '#7a1f2a', bald: '#b9b6ae' };
   const rect = (col, x, y, w, h) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
   function windowPane(x) {
@@ -347,5 +373,5 @@ const Art = (() => {
   function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
   function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); } }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();
