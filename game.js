@@ -36,9 +36,9 @@ function beep(freq, len, type = 'square', vol = 0.05, slide = 1, wait = 0) {
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
 // A rush of noise through a filter that sweeps from one pitch to another. crackle: how many snaps and pops to add.
-function noise(len, from, to, vol, crackle = 0) {
+function noise(len, from, to, vol, crackle = 0, wait = 0) {
   if (!save.sound || !audio) return;
-  const t = audio.currentTime, rate = audio.sampleRate, n = Math.floor(rate * len), buffer = audio.createBuffer(1, n, rate), d = buffer.getChannelData(0);
+  const t = audio.currentTime + wait, rate = audio.sampleRate, n = Math.floor(rate * len), buffer = audio.createBuffer(1, n, rate), d = buffer.getChannelData(0);
   let low = 0; for (let i = 0; i < n; i++) { low = low * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = low * 5; }
   for (let k = 0; k < crackle; k++) { const at = Math.floor(Math.random() * n), loud = 0.4 + Math.random() * 0.6, long = rate * (0.002 + Math.random() * 0.008); for (let i = 0; i < long && at + i < n; i++) d[at + i] += (Math.random() * 2 - 1) * loud * (1 - i / long); }
   const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = buffer; f.type = 'lowpass';
@@ -47,8 +47,9 @@ function noise(len, from, to, vol, crackle = 0) {
   s.connect(f).connect(g).connect(audio.destination); s.start(t);
 }
 const roar = () => { noise(1.5, 300, 1400, 0.4); beep(95, 1.3, 'sawtooth', 0.12, 0.45); beep(143, 1.2, 'sawtooth', 0.08, 0.4, 0.05); beep(61, 1.4, 'square', 0.06, 0.6); };
-const burn = () => { noise(3.6, 900, 3800, 0.38, 170); beep(70, 1, 'sawtooth', 0.06, 0.5); };
+const burn = () => { noise(3.6, 900, 3800, 0.28, 170); beep(70, 1, 'sawtooth', 0.06, 0.5); };
 const smash = () => { [2100, 1630, 2740, 1240].forEach((f, i) => beep(f, 0.12, 'triangle', 0.05, 0.6, i * 0.045)); noise(0.35, 5000, 900, 0.2, 14); };
+const munch = () => [0, 0.2, 0.42, 0.62].forEach((at, i) => { noise(0.13, 2600 - i * 350, 700, 0.24, 34, 0.32 + at); beep(150 - i * 12, 0.07, 'triangle', 0.09, 0.6, 0.36 + at); });   // four crunchy bites, softer each time
 const tune = (notes, gap, type) => notes.forEach((f, i) => beep(f, gap * 1.8, type, 0.05, 1, i * gap));
 const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); playMusic(); } catch { /* no sound */ } };
 for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, wakeAudio);   // iPhones only allow sound from some of these
@@ -166,16 +167,16 @@ function slay() {
 function takeLoot() {
   const found = B.rollLoot(loot), spent = ['sword', 'armour'].filter(id => loot[id] && --loot[id] === 0);
   found.forEach(({ id, name }, i) => {
-    if (id === 'chicken') health = Math.min(maxHealth(), health + Math.round(maxHealth() * B.CHICKEN));
+    const heal = id === 'chicken' ? Math.min(maxHealth() - health, Math.round(maxHealth() * B.CHICKEN)) : undefined;
+    if (id === 'chicken') { health += heal; munch(); }
     else loot[id] = id === 'ring' ? true : B.LOOT_SQUARES;
-    finds.push({ id, t: -i * 0.35, side: found.length > 1 ? i - (found.length - 1) / 2 : 0 });
+    finds.push({ id, heal, t: -i * 0.35, side: found.length > 1 ? i - (found.length - 1) / 2 : 0 });
     log(`You looted ${name}!`, '', '', name);
   });
   if (found.length) tune([660, 880, 1109, 1319, 1760], 0.07, 'triangle');
-  const broke = spent.filter(id => !loot[id]);      // finding another one just in time keeps it going
-  for (const id of broke) { breaking.push({ id, t: 0 }); log(`Your ${lootName(id)} broke!`, '', '', lootName(id)); }
-  if (broke.length) smash();
-  if (found.length || broke.length) gear(broke);
+  for (const id of spent) { breaking.push({ id, t: 0 }); log(`Your ${lootName(id)} broke!`, '', '', lootName(id)); }
+  if (spent.length) smash();
+  if (found.length || spent.length) gear(spent);
 }
 
 // ---- Elvargo flies over: a roar, his shadow, then a carpet of fire. The run is over from the first moment, so reloading is no escape. ----
@@ -322,10 +323,10 @@ function carpet(things, x0, x1) {                   // the fire burns down to sc
   }
   things.push([-1e9, () => ground.forEach(g => Art.scorch(...g))]);
 }
-function nameTag(text, x, y) {                      // gold with a hard black shadow
+function nameTag(text, x, y, col = '#ffd23c') {     // gold with a hard black shadow
   ctx.font = `${Math.round(tile * 0.52)}px Jersey, Verdana`;
   ctx.fillStyle = '#000'; for (const [i, j] of [[1, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) ctx.fillText(text, x + i, y + j);
-  ctx.fillStyle = '#ffd23c'; ctx.fillText(text, x, y);
+  ctx.fillStyle = col; ctx.fillText(text, x, y);
 }
 function renderTitle() {
   const el = $('night'), w = el.clientWidth, h = el.clientHeight, dot = Math.max(2, Math.round(Math.min(w, h) / 190)), cw = Math.ceil(w / dot), ch = Math.ceil(h / dot);
@@ -359,7 +360,7 @@ function render() {
   const at = (x, y, s, draw) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); draw(); ctx.restore(); };
   for (const b of breaking) if (b.t >= CRACK) at(you.x + you.face * (b.id === 'sword' ? 0.1 : 0), you.y - (b.id === 'sword' ? 0.85 : 0.5), 1, () => Art.shatter(b.id, (b.t - CRACK) / (BREAK - CRACK)));
     else if (Math.sin(b.t * 60) > 0 && !calm.matches) at(you.x, you.y - 0.6, 1, () => { ctx.globalAlpha = 0.5; Art.blob('#ffffff', 0, 0, 0.45, 0.6, 9); });
-  for (const f of finds) if (f.t > 0) at(you.x + f.side * 1.1, you.y - 2 - (calm.matches ? 0.3 : Math.min(0.5, f.t)), Math.min(1, f.t * 6) * 0.95, () => { ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3); Art.LOOT[f.id](); });
+  for (const f of finds) if (f.t > 0) at(you.x + f.side * 1.1, you.y - 2 - (f.heal === undefined ? 0 : 0.55) - (calm.matches ? 0.3 : Math.min(0.5, f.t)), Math.min(1, f.t * 6) * 0.95, () => { ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3); Art.LOOT[f.id](); });
   if (fly && fly.t > PASS && fly.t < PASS + CROSS) {
     const q = shadowAt(fly.t), s = Math.min(1.25, W / tile / 7);
     at(fly.x + (calm.matches ? 0 : q * flyWide()), fly.y - 0.3, s, () => Art.dragonShadow(calm.matches ? 0 : Math.sin(clock * 7), 0.62 * (calm.matches ? Math.sin((q + 1) * Math.PI / 2) : 1)));
@@ -368,6 +369,11 @@ function render() {
   ctx.fillStyle = Art.AREAS[areaAt(Math.round(cam.y))].tint; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   nameTag('Vascuas', Math.round(ox + you.x * tile), Math.round(oy + (you.y - 1.5) * tile));
+  for (const f of finds) if (f.t > 0 && f.heal !== undefined) {
+    ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3);
+    nameTag('+' + f.heal, Math.round(ox + (you.x + f.side * 1.1) * tile), Math.round(oy + (you.y - 1.65 - (calm.matches ? 0.3 : Math.min(0.5, f.t))) * tile), '#5cf04a');
+  }
+  ctx.globalAlpha = 1;
   for (const s of splats) {
     const x = Math.round(ox + s.x * tile), rise = calm.matches ? 0 : s.t * (s.gold ? 0.9 : 0.35), y = Math.round(oy + (s.y - rise) * tile);
     ctx.globalAlpha = Math.min(1, (0.9 - s.t) * 4);

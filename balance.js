@@ -22,7 +22,8 @@ const Balance = {
   LOOT_SQUARES: 10,                                // and how many squares they last
   CHICKEN: 0.25,
   RING: 2,
-  rollLoot: (held, random = Math.random) => Balance.LOOT.filter(l => random() < l.chance && !(l.id === 'ring' && held.ring)),
+  // Nothing drops while you already have it. Looted gear can drop again from the first kill after it breaks.
+  rollLoot: (held, random = Math.random) => Balance.LOOT.filter(l => random() < l.chance && !held[l.id]),
 
   // Elvargo flies over and burns you, which ends the run. Rolled on reaching each square except the last.
   FLYOVER: 1 / 1000,
