@@ -7,13 +7,18 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const KEY = 'vascuas-save-v1';
 
 // ---- Save game: kept in this browser only ----
-const fresh = () => ({ gold: 0, levels: [0, 0, 0], best: 0, runs: 0, kills: 0, seconds: 0, won: false, sound: true, music: true, run: null, tiers: 8 });
+const fresh = () => ({ gold: 0, levels: [0, 0, 0], best: 0, runs: 0, kills: 0, tenders: 0, items: 0, earned: 0, seconds: 0, won: false, sound: true, music: true, run: null, tiers: 8 });
 let save = fresh();
 try {
   const old = JSON.parse(localStorage.getItem(KEY) || '{}');
   // Weapon and armour used to have 10 levels. Move an older save to the nearest metal that is no weaker.
   if (old.levels && !old.tiers) old.levels = old.levels.map((l, i) => i === 2 ? l : Math.min(8, Math.ceil(l * 0.8)));
   save = { ...save, ...old };
+  // Older saves did not count these. All gold earned was either spent on gear or is still in the purse.
+  if (old.levels && old.earned === undefined) {
+    save.earned = save.gold + save.levels.reduce((sum, level, i) => { for (let l = 0; l < level; l++) sum += B.price(l, i); return sum; }, 0);
+    if (save.won) save.tenders = save.items = null;   // a finished game never will count its loot, so its card shows a dash
+  }
 } catch { /* play on without a save */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* storage is off */ } };
 const [WEAPON, ARMOUR, VITALITY] = [0, 1, 2];
@@ -114,11 +119,12 @@ let mode = 'menu';                                  // menu, intro, ready, walk,
 let clock = 0, timer = 0, square = 1, health = 100, foe = null, turn = 0, path = [], pathAt = 0;
 const you = { x: 0, y: 0, face: 1, walk: 0, hit: 0, hurt: 0, fall: 0 };
 const cam = { x: 0, y: 0 };
-let splats = [], dying = [], clicks = [], shake = 0, finds = [], fly = null;   // finds: loot floating up. fly: Elvargo passing over
-const settle = () => { splats = []; dying = []; clicks = []; finds = []; breaking = []; fly = null; };
+let splats = [], dying = [], clicks = [], shake = 0, finds = [], fly = null, cheer = 0;   // finds: loot floating up. fly: Elvargo passing over. cheer: seconds left of "New best!"
+const settle = () => { splats = []; dying = []; clicks = []; finds = []; breaking = []; fly = null; cheer = 0; };
 
 function startRun(resume) {
-  if (!resume) { save.runs++; save.run = { seed: Math.floor(Math.random() * 1e9), square: 1, health: maxHealth(), loot: {} }; log(`Run ${save.runs} begins. You feel ready.`); }
+  if (!resume) { save.runs++; save.run = { seed: Math.floor(Math.random() * 1e9), square: 1, health: maxHealth(), loot: {}, flag: save.best ? save.best + 1 : 0 }; log(`Run ${save.runs} begins. You feel ready.`); }
+  save.run.flag ??= save.best >= save.run.square ? save.best + 1 : 0;   // a run saved before there were flags
   buildWorld(save.run.seed);
   square = save.run.square; health = save.run.health; loot = save.run.loot ??= {};   // a run saved before there was loot has none
   Object.assign(you, { x: stops[square - 1].x, y: stops[square - 1].y, face: 1, hit: 0, hurt: 0, fall: 0 });
@@ -130,6 +136,7 @@ function readySquare() {
   const s = stops[square], m = B.monster(square);
   foe = { ...m, max: m.health, look: s.foe, x: s.x + s.side * s.gap, y: s.y, face: -s.side, hit: 0, hurt: 0 };
   mode = 'ready'; hud();
+  if (square === save.run.flag) log('Your best run ended here.', 'good');
 }
 function clickSquare() {
   if (mode !== 'ready') return;
@@ -158,7 +165,7 @@ function blow() {
 }
 function slay() {
   const gold = foe.gold * (loot.ring ? B.RING : 1);
-  save.gold += gold; save.kills++; save.best = Math.max(save.best, square);
+  save.gold += gold; save.earned += gold; save.kills++; save.best = Math.max(save.best, square);
   dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold, t: 0 });
   log(`You slay ${foe.look.the}.`, foe.boss ? 'good' : '', `+${gold.toLocaleString()} gold`);
   if (square === B.WIN_SQUARE) {
@@ -167,12 +174,15 @@ function slay() {
   }
   foe.boss ? tune([523, 659, 784, 1047], 0.09, 'triangle') : tune([880, 1320], 0.05, 'triangle');
   takeLoot();
+  if (square === save.run.flag) { cheer = CHEER; log('New best! Keep going!', 'good'); tune([784, 988, 1175, 1568], 0.08, 'triangle'); }
   square++; Object.assign(save.run, { square, health }); store();
   if (square % 20 === 1) log(`You enter: ${Art.AREAS[(square - 1) / 20].name}`, 'good');
   readySquare();
 }
+const CHEER = 1.8;
 function takeLoot() {
   const found = B.rollLoot(loot), spent = ['sword', 'armour'].filter(id => loot[id] && --loot[id] === 0);
+  save.items += found.length; if (found.some(l => l.id === 'chicken')) save.tenders++;
   found.forEach(({ id, name }, i) => {
     const heal = id === 'chicken' ? Math.min(maxHealth() - health, Math.round(maxHealth() * B.CHICKEN)) : undefined;
     if (id === 'chicken') { health += heal; munch(); }
@@ -263,7 +273,7 @@ function update(dt) {
   if (mode === 'intro') return updateIntro(dt);
   if (mode !== 'menu') save.seconds += dt;
   for (const o of [you, foe]) if (o) { o.hit = Math.max(0, o.hit - dt * 4.5); o.hurt = Math.max(0, o.hurt - dt * 5); }
-  shake = Math.max(0, shake - dt * 5);
+  shake = Math.max(0, shake - dt * 5); cheer = Math.max(0, cheer - dt);
   for (const list of [splats, dying, clicks, finds, breaking]) { for (const s of list) s.t += dt; }
   splats = splats.filter(s => s.t < 0.9); dying = dying.filter(s => s.t < 0.5); clicks = clicks.filter(s => s.t < 0.35); finds = finds.filter(s => s.t < 1.8); breaking = breaking.filter(s => s.t < BREAK);
   if (mode === 'walk') {
@@ -359,6 +369,8 @@ function render() {
   }
   for (const d of dying) things.push([d.y, () => sprite({ ...d, fade: Math.min(1, d.t / 0.5), hurt: 0 }, d.look.draw)]);
   if (foe) things.push([foe.y, () => sprite(foe, foe.look.draw)]);
+  const flag = stops[save.run?.flag];               // where the best run ended, at the back corner of its square
+  if (flag) things.push([flag.y - 0.45, () => { ctx.save(); ctx.translate(flag.x - flag.side * 0.5, flag.y - 0.42); ctx.scale(-flag.side, 1); Art.flag(calm.matches ? 0 : clock); ctx.restore(); }]);
   things.push([you.y + 0.01, () => sprite(you, a => fly && fly.hit && fly.t - fly.hit > 0.35 ? Art.charred(a) : Art.hero(...seen(), a))]);
   if (fly) carpet(things, x0, x1);
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
@@ -380,6 +392,7 @@ function render() {
     ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3);
     nameTag('+' + f.heal, Math.round(ox + (you.x + f.side * 1.1) * tile), Math.round(oy + (you.y - 1.65 - (calm.matches ? 0.3 : Math.min(0.5, f.t))) * tile), '#5cf04a');
   }
+  if (cheer) { ctx.globalAlpha = Math.min(1, cheer * 3); nameTag('New best!', Math.round(ox + you.x * tile), Math.round(oy + (you.y - (finds.length ? 3.1 : 2.1) - (calm.matches ? 0.3 : Math.min(0.5, CHEER - cheer))) * tile)); }
   ctx.globalAlpha = 1;
   for (const s of splats) {
     const x = Math.round(ox + s.x * tile), rise = calm.matches ? 0 : s.t * (s.gold ? 0.9 : 0.35), y = Math.round(oy + (s.y - rise) * tile);
@@ -484,7 +497,7 @@ const wore = () => save.wore || save.levels;       // the gear that won, for the
 function victory() {
   loot = {};
   openPanel(`<h1>Elvargo is slain!</h1><p>You clicked the blue squares really well! The land of Nickenor is safe!</p>
-    <img id="card" width="1080" height="1080" alt="Victory card: ${playTime()}, ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}, ${save.kills} monsters slain, ${UPGRADES[0].name(wore()[0])}, ${UPGRADES[1].name(wore()[1])}">
+    <img id="card" width="${CARD * CARD_SCALE}" height="${CARD_TALL * CARD_SCALE}" alt="Victory card: ${cardStats().map(s => s.join(' ')).join(', ')}, ${UPGRADES[0].name(wore()[0])}, ${UPGRADES[1].name(wore()[1])}">
     <div class="pair"><button class="do" data-do="copy" disabled>Copy</button><button class="do" data-do="save" disabled>Save</button></div>
     <p id="cardnote" role="status"></p>
     <button class="quiet" data-do="again">Play again from the start</button>`);
@@ -493,26 +506,32 @@ function victory() {
 
 // ---- The victory card: a picture of the win to copy or save. It is drawn before the buttons work, because
 // iPhones only allow copying and sharing straight after a tap, with no wait in between. ----
-const CARD = 270, CARD_SCALE = 4;                   // drawn small and scaled up, like the game; the words are drawn at full size
+const CARD = 270, CARD_TALL = 306, CARD_SCALE = 4;                   // drawn small and scaled up, like the game; the words are drawn at full size
+const ADDRESS = 'ProjectVascuas.com';               // shown at the bottom of the card
 let card = null, claudeSave = null;                 // claudeSave: how a copy of the game published on claude.ai saves files
 function playTime() {
   const s = Math.floor(save.seconds), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0');
   return h ? `${h}h ${two(m)}m` : `${m}m ${two(s % 60)}s`;
+}
+function cardStats() {                              // two rows of three
+  const n = v => v === null ? '-' : v.toLocaleString();
+  return [[playTime(), 'time played'], [n(save.runs), save.runs === 1 ? 'run' : 'runs'], [n(save.kills), 'monsters slain'],
+    [n(save.tenders), 'chicken tenders eaten'], [n(save.earned), 'total gold earned'], [n(save.items), 'items picked up']];
 }
 async function makeCard() {
   card = null;
   window.claude?.use?.('downloads').then(d => { claudeSave = d; }).catch(() => {});
   try { await document.fonts.load('40px Jersey'); } catch { /* the fallback font will do */ }
   const small = document.createElement('canvas'), big = document.createElement('canvas');
-  small.width = small.height = CARD; big.width = big.height = CARD * CARD_SCALE;
-  Art.use(small.getContext('2d')); Art.triumph(CARD, wore()[0], wore()[1]);
+  small.width = CARD; small.height = CARD_TALL; big.width = CARD * CARD_SCALE; big.height = CARD_TALL * CARD_SCALE;
+  Art.use(small.getContext('2d')); Art.triumph(CARD, CARD_TALL, wore()[0], wore()[1]);
   const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.scale(CARD_SCALE, CARD_SCALE); g.drawImage(small, 0, 0);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const write = (text, x, y, size, col) => { g.font = `${size}px Jersey, Verdana`; g.fillStyle = '#000'; g.fillText(text, x + 1, y + 1); g.fillStyle = col; g.fillText(text, x, y); };
-  write('Elvargo is slain!', CARD / 2, 91, 20, '#fff6d2');
-  write(`${UPGRADES[0].name(wore()[0])}  +  ${UPGRADES[1].name(wore()[1])}`, CARD / 2, 218, 13, '#fff6d2');
-  [[playTime(), 'time played'], [save.runs.toLocaleString(), save.runs === 1 ? 'run' : 'runs'], [save.kills.toLocaleString(), 'monsters slain']]
-    .forEach(([value, label], i) => { const x = CARD * (i * 2 + 1) / 6; write(value, x, 246, 25, '#ffd23c'); write(label, x, 260, 13, '#f3e6c4'); });
+  write('Elvargo is slain!', CARD / 2, 90, 20, '#fff6d2');
+  write(`${UPGRADES[0].name(wore()[0])}  +  ${UPGRADES[1].name(wore()[1])}`, CARD / 2, 211, 13, '#fff6d2');
+  cardStats().forEach(([value, label], i) => { const x = CARD * (i % 3 * 2 + 1) / 6, y = i < 3 ? 0 : 35; write(value, x, 235 + y, 23, '#ffd23c'); write(label, x, 246 + y, 10, '#f3e6c4'); });
+  write(ADDRESS, CARD / 2, 300, 15, '#9fd0ff');
   const blob = await new Promise(done => big.toBlob(done, 'image/png')), img = $('card');
   if (!blob || !img) return;                         // the player has already moved on
   card = new File([blob], 'project-vascuas-victory.png', { type: 'image/png' });

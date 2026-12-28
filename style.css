@@ -6,7 +6,7 @@ html,body{height:100%;margin:0}
 body{background:var(--stone-lo);color:var(--ink);font:400 20px/1.2 Jersey,Verdana,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 b{font-weight:400}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#app{height:100%;background:var(--stone);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 
 /* carved stone, used for the bars, panels and buttons */
 header,footer,#panel{background:var(--stone);background-image:repeating-linear-gradient(97deg,#0000 0 11px,#0000000f 11px 13px),repeating-linear-gradient(3deg,#0000 0 17px,#ffffff09 17px 19px);border:3px solid;border-color:var(--stone-hi) var(--stone-lo) var(--stone-lo) var(--stone-hi)}
@@ -59,7 +59,7 @@ footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8p
 #next{left:50%;transform:translateX(-50%);white-space:nowrap}#talk #skip{right:0;color:#5a4a30}
 #talk button:focus-visible{outline-color:#0d3f8f;outline-offset:-4px}
 
-#overlay{position:fixed;z-index:1;inset:0;display:grid;place-items:center;padding:10px;background:#0009;overflow-y:auto}
+#overlay{position:fixed;z-index:1;inset:0;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));background:#0009;overflow-y:auto}
 #panel{width:min(100%,560px);padding:14px 16px 16px;box-shadow:0 10px 0 #0006;outline:none}
 #panel h1{margin:0;font:400 44px/.95 Jersey,Verdana,sans-serif;color:var(--gold);text-shadow:3px 3px #000}
 #panel p{margin:4px 0 10px}
@@ -86,7 +86,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #logo{display:block;width:min(100%,max(80vh,320px));image-rendering:pixelated;margin:0 auto clamp(16px,6vh,48px)}
 .splash button.go{width:min(100%,280px)}
 /* the victory card and its buttons */
-#card{display:block;width:min(100%,max(180px,100vh - 330px));height:auto;aspect-ratio:1;margin:0 auto 10px;border:3px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);background:#2f281f;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default}
+#card{display:block;width:min(100%,max(180px,(100vh - 330px)*.88));height:auto;aspect-ratio:270/306;margin:0 auto 10px;border:3px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);background:#2f281f;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #panel #cardnote{margin:6px 0 0;min-height:24px;text-align:center;color:var(--dim)}
 @media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:66px}#gear canvas{width:26px;height:26px}#gear #ring{width:40px;height:40px}#panel{padding:8px 12px}}
