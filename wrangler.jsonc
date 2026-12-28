@@ -1,0 +1,6 @@
+{
+  // Tells Cloudflare this is a plain static website: serve the files in this folder.
+  "name": "vascuasgame",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./" }
+}
