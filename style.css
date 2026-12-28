@@ -11,16 +11,16 @@ b{font-weight:400}
 /* carved stone, used for the bars, panels and buttons */
 header,footer,#panel{background:var(--stone);background-image:repeating-linear-gradient(97deg,#0000 0 11px,#0000000f 11px 13px),repeating-linear-gradient(3deg,#0000 0 17px,#ffffff09 17px 19px);border:3px solid;border-color:var(--stone-hi) var(--stone-lo) var(--stone-lo) var(--stone-hi)}
 
-header{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:6px 12px;align-items:center;padding:6px 10px 8px}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 44px;gap:6px 8px;align-items:center;padding:6px 10px 8px}
 .stat{display:flex;align-items:center;gap:8px}
 .stat>b{font:400 28px/1 Jersey,Verdana,sans-serif;color:var(--gold);text-shadow:2px 2px #000}
 .icon{width:28px;height:28px;flex:none;image-rendering:pixelated}
 #hpbar,#foebar{position:relative;background:#5c1512;border:2px solid #15110c;height:28px;width:100%;max-width:420px;overflow:hidden}
 #hpbar i,#foebar i{position:absolute;inset:0;transform-origin:0 0;background:linear-gradient(#5cc84c 45%,var(--green) 45%)}
 #hpbar b,#foebar span{position:absolute;inset:0;display:grid;place-items:center;font:400 22px/1 Jersey,Verdana,sans-serif;text-shadow:1px 1px #000,-1px 0 #000}
-#sound{width:44px;height:44px;margin:-4px 0;background:none;border:0;padding:8px;cursor:pointer;color:var(--ink)}
-#sound svg{width:28px;height:28px;display:block}
-#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+header button{width:44px;height:44px;margin:-4px 0;background:none;border:0;padding:8px;cursor:pointer;color:var(--ink)}
+header button svg{width:28px;height:28px;display:block}
+header button[aria-pressed=true] .off,header button[aria-pressed=false] .on{display:none}
 #track{grid-column:1/-1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;height:12px}
 #track i{position:relative;background:#1b1610;overflow:hidden;border-right:4px solid #6d2420}
 #track i.slain{border-right-color:var(--gold)}

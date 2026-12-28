@@ -41,20 +41,17 @@ const Art = (() => {
     c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(0.05, 0.02, rx, ry, 0, 0, 7); c.fill();
   }
 
-  // ---- Gear: index is the upgrade level, 0 to 10 ----
-  const WEAPONS = [
-    ['Wooden sword', '#9a7444'], ['Bronze sword', '#b9793a'], ['Iron sword', '#8f8b86'], ['Steel sword', '#c3ccd2'],
-    ['Silver blade', '#e8eef2'], ['Cobalt blade', '#4b78d8'], ['Ember blade', '#ee6a2c'], ['Obsidian blade', '#4a3d60'],
-    ['Storm blade', '#5fe0e6'], ['Dragonbone blade', '#f0e2b4'], ['Sunforged blade', '#ffd23c']];
-  const ARMOUR = [
-    ['Linen shirt', '#b8a47c'], ['Leather armour', '#8a5a30'], ['Bronze mail', '#b07238'], ['Iron mail', '#827e7a'],
-    ['Steel plate', '#b4bec6'], ['Cobalt plate', '#3f66bd'], ['Ember plate', '#c94a22'], ['Obsidian plate', '#443a58'],
-    ['Storm plate', '#3fb6bd'], ['Dragonscale', '#2f8a4c'], ['Sunforged plate', '#eab52a']];
+  // ---- Gear: index is the upgrade level. 0 is what you start with, then the eight metals. ----
+  const TIERS = [['Bronze', '#8a5428'], ['Iron', '#55565c'], ['Steel', '#c2c8cc'], ['Mithril', '#2b429a'],
+    ['Adamant', '#74c465'], ['Runite', '#14666b'], ['Dragonite', '#c62a20'], ['Elder Runite', '#14666b']];
+  const WEAPONS = [['Wooden sword', '#c9a873'], ...TIERS.map(([name, col]) => [name + ' sword', col])];
+  const ARMOUR = [['Linen shirt', '#cbbb94'], ...TIERS.map(([name, col]) => [name + ' armor', col])];
+  const ELDER = TIERS.length, GILT = '#eab52a';    // Elder Runite shares Runite's color, so gold trim tells them apart
 
-  function sword(col, x, y, ang, len = 0.72, w = 0.13, glow) {
+  function sword(col, x, y, ang, len = 0.72, w = 0.13, glow, guard) {
     c.save(); c.translate(x, y); c.rotate(ang);
     limb('#5b3a1e', 0, 0.12, 0, -0.04, 0.08);
-    poly(shade(col, -0.35), -0.15, -0.03, 0.15, -0.03, 0.13, -0.1, -0.13, -0.1);
+    poly(guard || shade(col, -0.35), -0.15, -0.03, 0.15, -0.03, 0.13, -0.1, -0.13, -0.1);
     if (glow) { c.globalAlpha = 0.25; poly(col, -w * 1.3, -0.08, w * 1.3, -0.08, w, -len, 0, -len - 0.22, -w, -len); c.globalAlpha = 1; }
     poly(shade(col, 0.25), -w / 2, -0.1, 0, -0.1, 0, -len - 0.12, -w / 2, -len);
     poly(shade(col, -0.18), w / 2, -0.1, 0, -0.1, 0, -len - 0.12, w / 2, -len);
@@ -107,18 +104,18 @@ const Art = (() => {
     // weapon arm swings with the attack
     const swing = Math.sin(a.hit * Math.PI), hx = -0.26 + swing * 0.62, hy = -0.6 - swing * 0.2;
     if (o.staff) { limb('#4c3560', hx, 0, hx + 0.02, -1.35, 0.07); blob(o.staff, hx + 0.02, -1.45, 0.12 + Math.sin(a.t * 5) * 0.015, undefined, 6); }
-    else if (o.blade) sword(o.blade, hx, hy, -0.35 + swing * 1.9, o.len || 0.72, o.wide || 0.13, o.glow);
+    else if (o.blade) sword(o.blade, hx, hy, -0.35 + swing * 1.9, o.len || 0.72, o.wide || 0.13, o.glow, o.guard);
     limb(o.bony ? skin : o.top, -0.2, -0.93, hx, hy, lw * 0.95, lw * 0.75);
     blob(o.bony ? skin : o.glove || skin, hx, hy, 0.07, 0.07, 6);
     c.restore();
   }
 
   function hero(weapon, armour, a) {
-    const m = ARMOUR[armour][1];
-    person({ top: m, legs: armour >= 3 ? shade(m, -0.25) : '#5a4a68', blade: WEAPONS[weapon][1], glow: weapon >= 6,
-      len: 0.66 + weapon * 0.022, wide: 0.11 + weapon * 0.006, hair: armour < 4 ? '#6b3f1d' : null, helm: armour >= 4 ? m : null,
-      shoulder: armour >= 2 ? shade(m, 0.12) : null, shield: armour >= 3 ? m : null, plume: armour >= 8 ? '#d8362a' : null,
-      cape: armour >= 6 ? '#8c1f2c' : null, boots: armour >= 5 ? shade(m, -0.4) : null, glove: armour >= 5 ? shade(m, -0.2) : null }, a);
+    const m = ARMOUR[armour][1], elder = armour === ELDER;
+    person({ top: m, legs: armour >= 2 ? shade(m, -0.25) : '#5a4a68', blade: WEAPONS[weapon][1], glow: weapon >= 7, guard: weapon === ELDER ? GILT : null,
+      len: 0.66 + weapon * 0.028, wide: 0.11 + weapon * 0.0075, hair: armour < 3 ? '#6b3f1d' : null, helm: armour >= 3 ? m : null,
+      shoulder: elder ? GILT : armour >= 1 ? shade(m, 0.12) : null, shield: armour >= 2 ? m : null, plume: elder ? GILT : armour >= 6 ? '#d8362a' : null,
+      cape: elder ? '#3a2a5c' : armour === 7 ? '#2a2028' : armour >= 5 ? '#8c1f2c' : null, boots: armour >= 4 ? shade(m, -0.4) : null, glove: armour >= 4 ? shade(m, -0.2) : null }, a);
   }
 
   // Four-legged beasts. Rats, wolves and hounds share a frame with different proportions.
@@ -249,7 +246,7 @@ const Art = (() => {
   }
 
   // ---- The bestiary. Each area is 20 squares: two monsters, a halfway boss and an end boss. ----
-  const M = (name, draw, look, size = 1) => ({ name, size, draw: a => draw(look, a) });
+  const M = (name, draw, look, size = 1) => ({ name, the: look.named ? name : 'the ' + name, size, draw: a => draw(look, a) });
   const AREAS = [
     { name: 'Farmland', ground: '#5d7d35', road: '#95794c', tint: 'rgba(255,214,120,.05)',
       monsters: [M('Rat', beast, { rat: 1, col: '#7a6450', tail: '#c08a86', long: 0.75, leg: 0.1, fat: 0.17, eyes: '#1a1010' }), M('Angry Goose', goose, {})],
@@ -268,7 +265,7 @@ const Art = (() => {
     { name: "Dragon's Keep", ground: '#575266', road: '#7a3038', stone: 1, tint: 'rgba(40,10,50,.16)',
       monsters: [M('Dark Knight', person, { top: '#3a3e4c', legs: '#2c303c', boots: '#1e212a', helm: '#3a3e4c', visor: '#ff4a2a', shoulder: '#4a4f60', shield: '#6a1f2a', blade: '#aab4bc' }), M('Drake', dragon, { col: '#4a7f8a', wing: '#2f5a68', belly: '#cfc49a', spike: '#24424c', span: 0.6 }, 0.8)],
       bosses: [M('Black Champion', person, { top: '#23222c', legs: '#1b1a22', boots: '#121118', helm: '#23222c', visor: '#c05aff', plume: '#8a2ac0', shoulder: '#34323f', shield: '#23222c', cape: '#4a1670', blade: '#8a5ad8', len: 0.95, wide: 0.19, glow: 1 }, 1.55),
-        M('Elder Dragon', dragon, { col: '#a82820', wing: '#641420', belly: '#e8b860', spike: '#3c0e12', span: 1.15 }, 1.75)] },
+        M('Elvargo', dragon, { named: 1, col: '#a82820', wing: '#641420', belly: '#e8b860', spike: '#3c0e12', span: 1.15 }, 1.75)] },
   ];
 
   // ---- Scenery ----
@@ -296,7 +293,7 @@ const Art = (() => {
   function spire() { shadow(0.4); poly('#33231f', 0, 0.06, 0.4, 0, 0.12, -1.15); poly('#6b514a', 0, 0.06, -0.36, 0, 0.12, -1.15); poly('#ff7a1a', 0.0, -0.1, 0.09, -0.4, 0.05, -0.62, 0.13, -0.38, 0.06, -0.05); }
 
   function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
-  function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); }
+  function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); } }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR };
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();
