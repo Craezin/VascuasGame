@@ -185,19 +185,47 @@ const Art = (() => {
     c.restore();
   }
 
-  function goose(o, a) {
-    const l = Math.sin(a.hit * Math.PI), w = Math.sin(a.t * 4) * 0.02;
-    shadow(0.34);
-    limb('#e08a28', -0.05, -0.3, -0.05, 0, 0.06); limb('#c87418', 0.09, -0.3, 0.1, 0, 0.06);
-    poly('#e08a28', -0.1, 0.03, 0.08, 0.03, -0.03, -0.05); poly('#c87418', 0.05, 0.02, 0.23, 0.02, 0.1, -0.05);
-    poly('#d5d2c4', -0.3, -0.5, -0.58, -0.66 + w, -0.28, -0.32);
-    blob('#eeece2', 0, -0.45, 0.35, 0.24, 8, 0.2);
-    limb('#eeece2', 0.24, -0.5, 0.3 + l * 0.16, -0.98 + l * 0.22, 0.18, 0.12);
-    const hx = 0.33 + l * 0.2, hy = -1.03 + l * 0.24;
-    blob('#f4f2ea', hx, hy, 0.12, 0.11, 7);
-    poly('#e8902a', hx + 0.08, hy - 0.05, hx + 0.32, hy - l * 0.04, hx + 0.08, hy + 0.02); poly('#b86a18', hx + 0.08, hy + 0.02, hx + 0.26, hy + 0.05 + l * 0.05, hx + 0.06, hy + 0.07);
-    poly('#7a1c12', hx - 0.02, hy - 0.1, hx + 0.1, hy - 0.05, hx + 0.09, hy - 0.08); eye(hx + 0.04, hy - 0.03, '#22160e', 0.022);
-    poly('#c9c6b8', -0.26, -0.5, 0.12, -0.6, 0.02, -0.36 - l * 0.3, -0.3, -0.34 - l * 0.6);
+  // Goblins: hunched and bandy-legged, all ears and nose. The chief adds a paunch, a fur mantle, a horned iron cap and a cleaver.
+  function goblin(o, a) {
+    const l = Math.sin(a.hit * Math.PI), b = Math.sin(a.t * 2.6) * 0.012, tw = Math.sin(a.t * 3.7) * 0.025, fat = o.chief ? 0.08 : 0;
+    const skin = o.skin, far = shade(skin, -0.2), hx = 0.12 + l * 0.08, hy = -0.9 - b + l * 0.04;
+    shadow(0.36 + fat);
+    if (o.cape) poly(shade(o.cape, -0.1), -0.2, -0.78 - b, 0.12, -0.78 - b, -0.06, -0.1, -0.24, -0.02, -0.34, -0.12, -0.46, -0.04);
+    // bowed legs and big bare feet
+    limb(far, 0.1, -0.38, 0.22, -0.2, 0.15, 0.12); limb(far, 0.22, -0.2, 0.15, -0.02, 0.12, 0.09); poly(shade(skin, -0.3), 0.08, 0.02, 0.36, 0.02, 0.24, -0.09, 0.1, -0.09);
+    limb(skin, -0.1, -0.38, -0.2, -0.2, 0.16, 0.13); limb(skin, -0.2, -0.2, -0.13, 0, 0.13, 0.1); poly(shade(skin, -0.12), -0.2, 0.04, 0.09, 0.04, -0.03, -0.07, -0.18, -0.07);
+    limb(far, 0.16 + fat, -0.68 - b, 0.36 + fat, -0.42 - b, 0.12, 0.1); blob(far, 0.37 + fat, -0.4 - b, 0.065, 0.065, 6);
+    // torso, belt and ragged hem
+    blob(o.top, 0, -0.55 - b, 0.24 + fat, 0.27 + fat / 2, 8, 0.3);
+    if (o.chief) blob(skin, 0.1, -0.5 - b, 0.2, 0.17, 8, 0.2);
+    poly(shade(o.top, -0.25), -0.23 - fat, -0.42, 0.23 + fat, -0.42, 0.26 + fat, -0.22, 0.13, -0.28, 0.04, -0.17, -0.06, -0.27, -0.17, -0.18, -0.27 - fat, -0.25);
+    poly(o.belt, -0.24 - fat, -0.45, 0.24 + fat, -0.45, 0.24 + fat, -0.37, -0.24 - fat, -0.37); eye(0.09, -0.41, o.buckle, 0.045);
+    if (o.cape) { for (let i = 0; i < 6; i++) { const x = -0.34 + i * 0.12; poly(shade(o.fur, i % 2 ? 0.1 : -0.12), x - 0.05, -0.8 - b, x + 0.14, -0.8 - b, x + 0.03, -0.58 - b); } }
+    // head: far ear, skull, jaw, near ear, nose
+    poly(far, hx + 0.1, hy - 0.08, hx + 0.42, hy - 0.26 - tw, hx + 0.16, hy + 0.05);
+    blob(skin, hx, hy, 0.23, 0.2, 8, 0.3);
+    poly(shade(skin, -0.12), hx - 0.1, hy + 0.1, hx + 0.21, hy + 0.06, hx + 0.16, hy + 0.21 + l * 0.04, hx + 0.02, hy + 0.23 + l * 0.04);
+    poly('#2a120c', hx + 0.0, hy + 0.1, hx + 0.21, hy + 0.08, hx + 0.16, hy + 0.14 + l * 0.05, hx + 0.03, hy + 0.15 + l * 0.05);
+    poly('#f3ecd8', hx + 0.03, hy + 0.15, hx + 0.08, hy + 0.15, hx + 0.05, hy + 0.06); poly('#f3ecd8', hx + 0.13, hy + 0.14, hx + 0.18, hy + 0.14, hx + 0.16, hy + 0.05);
+    poly(shade(skin, 0.08), hx - 0.06, hy - 0.12, hx - 0.52, hy - 0.26 + tw, hx - 0.1, hy + 0.08); poly(shade(skin, -0.32), hx - 0.12, hy - 0.08, hx - 0.41, hy - 0.2 + tw, hx - 0.13, hy + 0.03);
+    if (o.ring) for (const q of [0.24, 0.33]) eye(hx - q, hy + 0.17 - q * 0.8, o.ring, 0.032);
+    eye(hx + 0.04, hy - 0.04, o.eyes, 0.042); eye(hx + 0.17, hy - 0.04, o.eyes, 0.036); eye(hx + 0.055, hy - 0.035, '#1a1010', 0.018); eye(hx + 0.18, hy - 0.035, '#1a1010', 0.016);
+    poly(shade(skin, -0.4), hx - 0.04, hy - 0.13, hx + 0.1, hy - 0.07, hx + 0.1, hy - 0.04, hx - 0.04, hy - 0.09); poly(shade(skin, -0.4), hx + 0.12, hy - 0.07, hx + 0.23, hy - 0.12, hx + 0.23, hy - 0.08, hx + 0.12, hy - 0.04);
+    poly(shade(skin, 0.18), hx + 0.08, hy - 0.05, hx + 0.36, hy + 0.08, hx + 0.09, hy + 0.09); poly(shade(skin, -0.1), hx + 0.09, hy + 0.09, hx + 0.36, hy + 0.08, hx + 0.3, hy + 0.12);
+    if (o.chief) {
+      poly(shade(o.iron, -0.15), hx - 0.23, hy - 0.08, hx - 0.17, hy - 0.26, hx + 0.02, hy - 0.34, hx + 0.19, hy - 0.25, hx + 0.24, hy - 0.1);
+      poly(shade(o.iron, 0.15), hx - 0.23, hy - 0.08, hx - 0.17, hy - 0.26, hx + 0.02, hy - 0.34, hx - 0.01, hy - 0.09);
+      poly('#efe2c2', hx - 0.2, hy - 0.16, hx - 0.38, hy - 0.46, hx - 0.09, hy - 0.29); poly('#cdbd97', hx + 0.12, hy - 0.28, hx + 0.36, hy - 0.46, hx + 0.21, hy - 0.17);
+      poly(o.buckle, hx - 0.24, hy - 0.07, hx + 0.25, hy - 0.09, hx + 0.25, hy - 0.14, hx - 0.23, hy - 0.13);
+    } else poly('#33251a', hx - 0.09, hy - 0.16, hx - 0.18, hy - 0.36 + tw, hx - 0.02, hy - 0.24, hx + 0.03, hy - 0.38 + tw, hx + 0.09, hy - 0.17);
+    // weapon arm swings with the attack
+    const wx = -0.32 - fat + l * (0.72 + fat), wy = -0.42 - b - l * 0.18;
+    c.save(); c.translate(wx, wy); c.rotate(-0.4 + l * 1.9);
+    limb('#5b3a1e', 0, 0.12, 0, -0.2, 0.07);
+    if (o.chief) { poly(shade(o.iron, 0.3), -0.09, -0.16, 0.05, -0.16, 0.05, -0.8, -0.05, -0.72); poly(shade(o.iron, -0.05), 0.05, -0.16, 0.13, -0.16, 0.24, -0.66, 0.05, -0.8); poly('#3a3230', 0.09, -0.6, 0.16, -0.6, 0.15, -0.53, 0.09, -0.53); }
+    else { limb('#7a5430', 0, -0.12, 0, -0.52, 0.09, 0.2); blob('#7a5430', 0, -0.53, 0.11, 0.09, 7); for (const [x, y] of [[-0.06, -0.38], [0.06, -0.48], [-0.02, -0.55]]) eye(x, y, '#c3ccd2', 0.022); }
+    c.restore();
+    limb(skin, -0.16 - fat, -0.68 - b, wx, wy, 0.14, 0.1); blob(skin, wx, wy, 0.07, 0.07, 6);
   }
 
   function spider(o, a) {
@@ -290,9 +318,9 @@ const Art = (() => {
   const M = (name, draw, look, size = 1) => ({ name, the: look.named ? name : 'the ' + name, size, draw: a => draw(look, a) });
   const AREAS = [
     { name: 'Farmland', ground: '#5d7d35', road: '#95794c', tint: 'rgba(255,214,120,.05)',
-      monsters: [M('Rat', beast, { rat: 1, col: '#7a6450', tail: '#c08a86', long: 0.75, leg: 0.1, fat: 0.17, eyes: '#1a1010' }), M('Angry Goose', goose, {})],
+      monsters: [M('Rat', beast, { rat: 1, col: '#7a6450', tail: '#c08a86', long: 0.75, leg: 0.1, fat: 0.17, eyes: '#1a1010' }), M('Goblin', goblin, { skin: '#7d9a3c', top: '#8a5a34', belt: '#3c2a1c', buckle: '#a8a296', eyes: '#ffe14a' })],
       bosses: [M('Giant Rat', beast, { rat: 1, teeth: 1, col: '#5c4638', tail: '#b87a78', long: 0.95, leg: 0.14, fat: 0.26, eyes: '#ff4a2a' }, 1.55),
-        M('Bandit Chief', person, { skin: '#c98d5e', top: '#7c2b22', legs: '#3c3226', hood: '#5c1c18', mask: '#2a1c18', blade: '#c3ccd2', len: 0.8, wide: 0.17, cape: '#3a1614' }, 1.4)] },
+        M('Goblin Chief', goblin, { chief: 1, skin: '#5f8436', top: '#6b2a24', belt: '#2e2018', buckle: '#eab52a', ring: '#eab52a', iron: '#7d858c', cape: '#3a1614', fur: '#8a7458', eyes: '#ff8a2a' }, 1.4)] },
     { name: 'Forest', ground: '#35582c', road: '#6b5836', tint: 'rgba(10,40,20,.14)',
       monsters: [M('Wolf', beast, { col: '#7d7f84', long: 0.95, leg: 0.32, fat: 0.19, eyes: '#ffd23c' }), M('Forest Spider', spider, { col: '#4a3a2c', mark: '#a86a2a', eyes: '#ff5a3a' }, 0.8)],
       bosses: [M('Alpha Wolf', beast, { col: '#3a3d48', long: 1, leg: 0.34, fat: 0.23, eyes: '#ff4a2a' }, 1.5), M('Spider Queen', spider, { col: '#3b2348', mark: '#d8362a', eyes: '#7dff6a', crown: '#eab52a' }, 1.5)] },
@@ -301,10 +329,10 @@ const Art = (() => {
       bosses: [M('Bone Knight', person, { bony: 1, armoured: 1, skin: '#e2dac0', top: '#4d5568', legs: '#d5ccb0', boots: '#4d5568', helm: '#4d5568', horn: '#e2dac0', shoulder: '#5b6478', shield: '#4d5568', blade: '#c3ccd2', len: 0.9, wide: 0.18, eyes: '#5fe0ff' }, 1.5),
         M('Lich', person, { bony: 1, robe: 1, skin: '#d8dcc0', top: '#4a2468', legs: '#4a2468', crown: '#eab52a', staff: '#6aff8a', shoulder: '#5e3080', eyes: '#6aff8a' }, 1.55)] },
     { name: 'Volcano', ground: '#46332e', road: '#6a5048', lava: 1, tint: 'rgba(255,70,10,.10)',
-      monsters: [M('Imp', fiend, { col: '#c2412c', wing: '#6e2030' }, 0.95), M('Fire Hound', beast, { col: '#5a2420', long: 0.95, leg: 0.32, fat: 0.2, eyes: '#ffe14a', mane: '#ff7a1a' })],
-      bosses: [M('Magma Brute', golem, { col: '#5b4a4c' }, 1.4), M('Greater Fiend', fiend, { big: 1, col: '#8e1f24', wing: '#3a1424' }, 1.45)] },
+      monsters: [M('Imp', fiend, { col: '#c2412c', wing: '#6e2030' }, 0.95), M('Hellhound', beast, { col: '#5a2420', long: 0.95, leg: 0.32, fat: 0.2, eyes: '#ffe14a', mane: '#ff7a1a' })],
+      bosses: [M('Magma Brute', golem, { col: '#5b4a4c' }, 1.4), M('Greater Demon', fiend, { big: 1, col: '#8e1f24', wing: '#3a1424' }, 1.45)] },
     { name: "Dragon's Keep", ground: '#575266', road: '#7a3038', stone: 1, tint: 'rgba(40,10,50,.16)',
-      monsters: [M('Dark Knight', person, { top: '#3a3e4c', legs: '#2c303c', boots: '#1e212a', helm: '#3a3e4c', visor: '#ff4a2a', shoulder: '#4a4f60', shield: '#6a1f2a', blade: '#aab4bc' }), M('Drake', dragon, { col: '#4a7f8a', wing: '#2f5a68', belly: '#cfc49a', spike: '#24424c', span: 0.6 }, 0.8)],
+      monsters: [M('Black Knight', person, { top: '#3a3e4c', legs: '#2c303c', boots: '#1e212a', helm: '#3a3e4c', visor: '#ff4a2a', shoulder: '#4a4f60', shield: '#6a1f2a', blade: '#aab4bc' }), M('Drake', dragon, { col: '#4a7f8a', wing: '#2f5a68', belly: '#cfc49a', spike: '#24424c', span: 0.6 }, 0.8)],
       bosses: [M('Black Champion', person, { top: '#23222c', legs: '#1b1a22', boots: '#121118', helm: '#23222c', visor: '#c05aff', plume: '#8a2ac0', shoulder: '#34323f', shield: '#23222c', cape: '#4a1670', blade: '#8a5ad8', len: 0.95, wide: 0.19, glow: 1 }, 1.55),
         M('Elvargo', dragon, { named: 1, col: '#a82820', wing: '#641420', belly: '#e8b860', spike: '#3c0e12', span: 1.15 }, 1.75)] },
   ];
