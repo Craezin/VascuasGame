@@ -44,6 +44,15 @@ footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8p
 #gear div{width:52px;height:76px;background:#2f281f;border:2px solid;border-color:var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo);display:grid;justify-items:center;align-content:center;font:400 22px/1 Jersey,Verdana,sans-serif;color:var(--gold)}
 #gear canvas{width:36px;height:36px;image-rendering:pixelated}
 
+/* the intro borrows the footer for a chat box and hides the game's own bars */
+.scene .stat,.scene #track{visibility:hidden}.scene #where,.scene #log,.scene #gear{display:none}.scene #stage{background:#000}
+#talk{grid-column:1/-1;position:relative;height:132px;padding:8px 12px 0;background:#c8b58a;color:#241a0e;border:2px solid #15110c;text-align:center}
+#speaker{display:block;min-height:26px;font-size:24px;line-height:26px;color:#8c1512}
+#line{margin:0;font-size:24px;line-height:25px}
+#talk button{position:absolute;bottom:0;height:44px;padding:0 12px;background:none;border:0;font:400 21px/1 Jersey,Verdana,sans-serif;color:#0d3f8f;cursor:pointer}
+#next{left:50%;transform:translateX(-50%);white-space:nowrap}#talk #skip{right:0;color:#5a4a30}
+#talk button:focus-visible{outline-color:#0d3f8f;outline-offset:-4px}
+
 #overlay{position:fixed;z-index:1;inset:0;display:grid;place-items:center;padding:10px;background:#0009;overflow-y:auto}
 #panel{width:min(100%,560px);padding:14px 16px 16px;box-shadow:0 10px 0 #0006;outline:none}
 #panel h1{margin:0;font:400 44px/.95 Jersey,Verdana,sans-serif;color:var(--gold);text-shadow:3px 3px #000}
@@ -64,5 +73,5 @@ button.quiet{display:block;margin:8px auto -6px;background:none;border:0;color:v
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .score{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 14px;text-align:center}
 .score div{background:#2f281f;padding:8px 4px;font-size:19px;color:var(--dim)}.score b{display:block;font:400 34px/1 Jersey,Verdana,sans-serif;color:var(--ink)}
-@media(max-height:560px){#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:54px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}
+@media(max-height:560px){#talk{height:96px;padding-top:4px}#talk button{height:36px}#panel h1{font-size:34px}button.go{min-height:48px}button.quiet{margin-top:2px}#panel li{padding:3px 8px}#log,#gear div{height:54px}#gear canvas{width:26px;height:26px}#panel{padding:8px 12px}}
 @media(max-width:480px){#gear div{width:44px}footer{gap:8px}#panel li{grid-template-columns:36px minmax(0,1fr) auto}#panel li canvas{width:36px;height:36px}}

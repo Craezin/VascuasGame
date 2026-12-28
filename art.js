@@ -58,7 +58,7 @@ const Art = (() => {
     c.restore();
   }
 
-  // o: skin, top, legs, helm, horn, plume, blade, shield, bony, robe, cape, crown, hood
+  // o: skin, top, legs, helm, horn, plume, blade, shield, bony, robe, cape, crown, hood, tie, jacket
   function person(o, a) {
     const step = Math.sin(a.walk) * (a.moving ? 0.17 : 0), bob = a.moving ? Math.abs(Math.cos(a.walk)) * 0.05 : Math.sin(a.t * 2.4) * 0.012;
     const lw = o.bony ? 0.08 : 0.17, skin = o.skin || '#d9a070';
@@ -85,12 +85,15 @@ const Art = (() => {
       poly(shade(o.top, 0.1), 0, -1.02, -0.23, -0.98, -0.17, -0.5, 0, -0.5);
       poly(shade(o.legs, -0.4), -0.18, -0.57, 0.18, -0.57, 0.17, -0.49, -0.17, -0.49);
     }
+    if (o.jacket) poly('#e9e6dc', -0.05, -1.01, 0.17, -1.0, 0.08, -0.6);
+    if (o.tie) { poly(o.tie, 0.03, -1.0, 0.11, -1.0, 0.13, -0.68, 0.08, -0.6, 0.03, -0.68); poly(shade(o.tie, -0.3), 0.03, -1.0, 0.11, -1.0, 0.07, -0.93); }
     if (o.shoulder) { blob(o.shoulder, -0.23, -0.96, 0.13, 0.11, 6); blob(shade(o.shoulder, -0.15), 0.23, -0.95, 0.11, 0.1, 6); }
     // head
     blob(skin, 0.02, -1.17, 0.17, 0.19, 8, 0.3);
     if (o.bony) { eye(0.05, -1.18, '#1a1420', 0.04); eye(0.14, -1.18, '#1a1420', 0.035); if (o.eyes) { eye(0.05, -1.18, o.eyes, 0.022); eye(0.14, -1.18, o.eyes, 0.02); } }
     else { eye(0.06, -1.16, o.eyes || '#22160e', 0.022); eye(0.14, -1.16, o.eyes || '#22160e', 0.022); }
     if (o.hair) poly(o.hair, -0.17, -1.08, -0.18, -1.27, -0.04, -1.4, 0.14, -1.35, 0.19, -1.25, -0.02, -1.24, -0.07, -1.08);
+    if (o.bald) { poly(o.bald, -0.17, -1.06, -0.19, -1.22, -0.1, -1.25, -0.06, -1.06); poly(o.bald, 0.05, -1.11, 0.19, -1.11, 0.21, -1.05, 0.03, -1.05); }
     if (o.hood) poly(o.hood, -0.24, -0.95, -0.22, -1.26, 0, -1.46, 0.2, -1.32, 0.0, -1.3, -0.05, -1.0);
     if (o.mask) poly(o.mask, -0.08, -1.13, 0.18, -1.13, 0.14, -0.99, -0.04, -0.99);
     if (o.helm) {
@@ -292,8 +295,57 @@ const Art = (() => {
   function bones() { limb('#d8cfb0', -0.2, 0, 0.15, -0.1, 0.06); limb('#c4ba98', -0.12, -0.12, 0.2, 0.02, 0.06); blob('#e2dac0', 0.02, -0.14, 0.11, 0.1, 7); eye(0.0, -0.14, '#1a1420', 0.022); eye(0.07, -0.14, '#1a1420', 0.022); }
   function spire() { shadow(0.4); poly('#33231f', 0, 0.06, 0.4, 0, 0.12, -1.15); poly('#6b514a', 0, 0.06, -0.36, 0, 0.12, -1.15); poly('#ff7a1a', 0.0, -0.1, 0.09, -0.4, 0.05, -0.62, 0.13, -0.38, 0.06, -0.05); }
 
+  // ---- The intro: an office seen from the side. The floor is y = 0, and x0 to y1 is the part on screen. ----
+  const NICK = { top: '#8fb4d8', legs: '#3c4256', boots: '#2a211c', tie: '#c0392b', hair: '#5a3a1e' };
+  const BOSS = { skin: '#d59a78', top: '#3b3f4d', legs: '#2c303c', jacket: 1, tie: '#7a1f2a', bald: '#b9b6ae' };
+  const rect = (col, x, y, w, h) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+  function windowPane(x) {
+    rect('#6f6a5e', x - 0.85, -2.5, 1.7, 1.5); rect('#9cc7e0', x - 0.78, -2.43, 1.56, 1.36); poly('#b9dcec', x - 0.78, -2.43, x + 0.5, -2.43, x - 0.78, -1.5);
+    for (let i = 0; i < 6; i++) {
+      const h = 0.35 + (i * 37 % 11) / 14, bx = x - 0.78 + i * 0.26, col = i % 2 ? '#5f7388' : '#74889a';
+      rect(col, bx, -1.07 - h, 0.26, h); rect(shade(col, -0.2), bx + 0.18, -1.07 - h, 0.08, h);
+      for (let j = 0; j * 0.14 < h - 0.16; j++) if ((i * 5 + j * 3) % 4) rect('#f2d98a', bx + 0.05, -1.0 - h + j * 0.14, 0.05, 0.06);
+    }
+    rect('#6f6a5e', x - 0.03, -2.43, 0.06, 1.36); rect('#857f70', x - 0.92, -1.07, 1.84, 0.09);
+  }
+  function officePlant(t) { const s = Math.sin(t) * 0.015; for (let i = 0; i < 6; i++) { const q = -0.5 + i * 0.2; poly(shade('#3f7a3a', i % 2 ? 0.1 : -0.12), -0.05, -0.32, q + s, -0.98 + Math.abs(q) * 0.7, 0.06, -0.32); } poly('#a3562f', -0.2, -0.36, 0.2, -0.36, 0.14, 0, -0.14, 0); poly('#c06d40', -0.2, -0.36, 0.02, -0.36, 0, 0, -0.14, 0); }
+  function cooler() { shadow(0.24); rect('#d8d6cc', -0.18, -0.75, 0.36, 0.75); rect('#b4b2a8', 0.06, -0.75, 0.12, 0.75); rect('#4f5a66', -0.1, -0.6, 0.2, 0.14); poly('#7fb6dc', -0.1, -0.75, -0.17, -0.85, -0.17, -1.2, 0.17, -1.2, 0.17, -0.85, 0.1, -0.75); poly('#a9d3ee', -0.1, -0.75, -0.17, -0.85, -0.17, -1.2, -0.04, -1.2, -0.04, -0.75); }
+  function cabinet() { shadow(0.34); rect('#7d8478', -0.28, -1.05, 0.56, 1.05); rect('#646a60', 0.12, -1.05, 0.16, 1.05); for (const y of [-0.98, -0.65, -0.32]) { rect('#8f9689', -0.23, y, 0.33, 0.27); rect('#3e423b', -0.13, y + 0.1, 0.13, 0.04); } }
+  function office(a) {
+    const { x0, x1, y0, y1, t } = a, w = x1 - x0, from = Math.floor(x0), to = Math.ceil(x1);
+    rect('#c9bd9f', x0, y0, w, -y0); rect('#a89b7e', x0, -0.75, w, 0.75); rect('#8a7d62', x0, -0.79, w, 0.06); rect('#5c5140', x0, -0.12, w, 0.12);
+    if (y0 < -3.05) {                              // ceiling tiles and strip lights
+      rect('#8f8a7e', x0, y0, w, -3.05 - y0);
+      for (let y = -3.05; y > y0; y -= 0.55) rect('#7b766b', x0, y - 0.04, w, 0.04);
+      for (let x = from; x <= to; x++) rect('#7b766b', x, y0, 0.04, -3.05 - y0);
+    }
+    for (let x = Math.floor(x0 / 2.3) * 2.3; x <= x1 + 1; x += 2.3) { rect('#5d594f', x - 0.6, -3.07, 1.2, 0.1); rect('#fff6d2', x - 0.55, -2.98, 1.1, 0.07); }
+    rect('#59667a', x0, 0, w, y1);                 // carpet
+    for (let x = from - 1; x <= to; x++) for (let y = 0; y < y1 / 0.45; y++) if ((x + y) & 1) rect('#526075', x, y * 0.45, 1, 0.45);
+    rect('rgba(0,0,0,.22)', x0, 0, w, 0.07);
+    for (let n = Math.floor(x0 / 4.6); n <= Math.ceil(x1 / 4.6); n++) windowPane(n * 4.6 - 0.95);
+    // a sales chart going the wrong way
+    rect('#6f6a5e', 0.7, -2.7, 1.5, 0.95); rect('#f1eee2', 0.76, -2.64, 1.38, 0.83);
+    for (let i = 0; i < 5; i++) rect(['#3fa535', '#2f7dff', '#2f7dff', '#eab52a', '#c9302a'][i], 0.87 + i * 0.24, -1.9 - 0.6 + i * 0.11, 0.15, 0.6 - i * 0.11);
+    const at = (x, draw) => { c.save(); c.translate(x, 0.04); draw(t); c.restore(); };
+    at(-2.65, cooler); at(-3.7, cabinet); at(-4.35, cabinet); at(2.75, officePlant); at(3.6, cabinet); at(4.25, cabinet); at(-5.4, officePlant);
+    // the boss sits behind the desk
+    c.save(); c.translate(1.5, 0.06);
+    poly('#26242b', 0.08, -1.12, 0.38, -1.16, 0.44, -0.4, 0.1, -0.4); poly('#3a3742', 0.08, -1.12, 0.2, -1.14, 0.24, -0.4, 0.1, -0.4); limb('#26242b', 0.24, -0.4, 0.24, 0, 0.1);
+    c.scale(-1, 1); person(BOSS, { t, walk: 0, moving: false, hit: a.bossArm }); c.restore();
+    c.save(); c.translate(0, 0.1);
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(0.5, -0.03, 1.6, 0.09);
+    rect('#7a4f2c', 0.6, -0.56, 1.36, 0.56); rect('#8d5f37', 0.68, -0.48, 0.56, 0.4); rect('#8d5f37', 1.32, -0.48, 0.56, 0.4);
+    rect('#a87443', 0.5, -0.65, 1.56, 0.1); rect('#5a381d', 0.5, -0.56, 1.56, 0.03);
+    rect('#2b2d33', 1.78, -0.69, 0.26, 0.04); limb('#2b2d33', 1.93, -0.67, 1.93, -0.86, 0.06); poly('#3c3f47', 1.84, -1.18, 1.93, -1.2, 1.99, -0.8, 1.9, -0.78);
+    rect('#efece0', 0.86, -0.68, 0.32, 0.03); rect('#dcd8c8', 0.9, -0.71, 0.3, 0.03);
+    rect('#c9302a', 0.62, -0.79, 0.12, 0.14); rect('#8f1f1b', 0.7, -0.79, 0.04, 0.14); rect('#c9302a', 0.57, -0.76, 0.05, 0.03); rect('#c9302a', 0.57, -0.7, 0.05, 0.03); rect('#c9302a', 0.57, -0.76, 0.02, 0.09);
+    c.restore();
+    c.save(); c.translate(a.nickX, 0.16); c.scale(a.nickFace, 1); person(NICK, { t, walk: a.walk, moving: a.walking, hit: a.nickArm }); c.restore();
+  }
+
   function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
   function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); } }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();
