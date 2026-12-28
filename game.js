@@ -260,7 +260,14 @@ function nameTag(text, x, y) {                      // gold with a hard black sh
   ctx.fillStyle = '#000'; for (const [i, j] of [[1, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) ctx.fillText(text, x + i, y + j);
   ctx.fillStyle = '#ffd23c'; ctx.fillText(text, x, y);
 }
+function renderTitle() {
+  const el = $('night'), w = el.clientWidth, h = el.clientHeight, dot = Math.max(2, Math.round(Math.min(w, h) / 190)), cw = Math.ceil(w / dot), ch = Math.ceil(h / dot);
+  if (!w || !h) return;
+  if (el.width !== cw || el.height !== ch) { el.width = cw; el.height = ch; }
+  Art.use(el.getContext('2d')); Art.night(cw, ch, calm.matches ? 0 : clock);
+}
 function render() {
+  if (!$('overlay').hidden && $('overlay').className === 'splash') return renderTitle();
   if (!stops || !W) return;
   Art.use(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (mode === 'intro') return renderIntro();
