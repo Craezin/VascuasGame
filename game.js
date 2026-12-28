@@ -1,0 +1,336 @@
+// Project Vascuas. Rules and numbers: balance.js. Pictures: art.js. Everything else is here.
+{
+const $ = id => document.getElementById(id);
+const B = Balance;
+const canvas = $('world'), ctx = canvas.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const KEY = 'vascuas-save-v1';
+
+// ---- Save game: kept in this browser only ----
+const fresh = () => ({ gold: 0, levels: [0, 0, 0], best: 0, runs: 0, kills: 0, seconds: 0, won: false, sound: true, run: null });
+let save = fresh();
+try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* play on without a save */ }
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* storage is off */ } };
+const [WEAPON, ARMOUR, VITALITY] = [0, 1, 2];
+const maxHealth = () => B.maxHealth(save.levels[VITALITY]);
+
+// ---- Sound: a few short synthesised blips ----
+let audio;
+function beep(freq, len, type = 'square', vol = 0.05, slide = 1, wait = 0) {
+  if (!save.sound || !audio) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+const tune = (notes, gap, type) => notes.forEach((f, i) => beep(f, gap * 1.8, type, 0.05, 1, i * gap));
+const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { /* no sound */ } };
+addEventListener('pointerdown', wakeAudio); addEventListener('keydown', wakeAudio);
+
+// ---- The route: 100 blue squares winding upwards, the same for a given seed ----
+function hash(x, y, s = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+let stops, road, clear, bounds, seed;
+function buildWorld(s) {
+  seed = s; stops = [{ x: 0, y: 0 }]; road = new Set(); clear = new Set(); bounds = [];
+  const mark = (x, y, r = 1) => { for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) clear.add((x + i) + ',' + (y + j)); };
+  for (let n = 1; n <= B.WIN_SQUARE; n++) {
+    const from = stops[n - 1], boss = B.isBoss(n);
+    const dx = (hash(n, 1, s) < 0.5 ? -1 : 1) * (1 + Math.floor(hash(n, 2, s) * 3)), dy = -(1 + Math.floor(hash(n, 3, s) * 3)) - (boss ? 1 : 0);
+    const to = { x: from.x + dx, y: from.y + dy, side: Math.sign(dx), n };
+    const [normal, bosses] = [Art.AREAS[Math.floor((n - 1) / 20)].monsters, Art.AREAS[Math.floor((n - 1) / 20)].bosses];
+    to.foe = boss ? bosses[n % 20 ? 0 : 1] : normal[hash(n, 4, s) < 0.5 ? 0 : 1];
+    to.gap = 0.55 + 0.5 * to.foe.size;
+    for (const p of steps(from, to)) { road.add(p.x + ',' + p.y); mark(p.x, p.y); }
+    mark(to.x + to.side, to.y, boss ? 2 : 1);
+    if (n % 20 === 1) bounds.push(to.y + 1);
+    stops.push(to);
+  }
+  mark(0, 0);
+}
+function steps(a, b) {                              // walk diagonally first, then straight
+  const out = [{ x: a.x, y: a.y }]; let { x, y } = a;
+  while (x !== b.x || y !== b.y) { x += Math.sign(b.x - x); y += Math.sign(b.y - y); out.push({ x, y }); }
+  return out;
+}
+const areaAt = y => { let a = 0; for (let i = 1; i < 5; i++) if (y <= bounds[i]) a = i; return a; };
+
+// ---- State ----
+let mode = 'menu';                                  // menu, ready, walk, fight, fallen, won
+let clock = 0, timer = 0, square = 1, health = 100, foe = null, turn = 0, path = [], pathAt = 0;
+const you = { x: 0, y: 0, face: 1, walk: 0, hit: 0, hurt: 0, fall: 0 };
+const cam = { x: 0, y: 0 };
+let splats = [], dying = [], clicks = [], shake = 0;
+
+function startRun(resume) {
+  if (!resume) { save.runs++; save.run = { seed: Math.floor(Math.random() * 1e9), square: 1, health: maxHealth() }; log(`Run ${save.runs} begins. You feel ready.`); }
+  buildWorld(save.run.seed);
+  square = save.run.square; health = save.run.health;
+  Object.assign(you, { x: stops[square - 1].x, y: stops[square - 1].y, face: 1, hit: 0, hurt: 0, fall: 0 });
+  splats = []; dying = []; clicks = [];
+  readySquare(); cam.x = focus().x; cam.y = focus().y;
+  store(); closePanel(); canvas.focus({ preventScroll: true });
+}
+function readySquare() {
+  const s = stops[square], m = B.monster(square);
+  foe = { ...m, max: m.health, look: s.foe, x: s.x + s.side * s.gap, y: s.y, face: -s.side, hit: 0, hurt: 0 };
+  mode = 'ready'; hud();
+}
+function clickSquare() {
+  if (mode !== 'ready') return;
+  const s = stops[square];
+  path = steps(stops[square - 1], s); path[0] = { x: you.x, y: you.y }; pathAt = 0; mode = 'walk';
+  clicks.push({ x: s.x, y: s.y, t: 0 }); beep(520, 0.05, 'triangle', 0.08); $('hint').hidden = true;
+}
+const splat = (o, n) => splats.push({ x: o.x + (Math.random() - 0.5) * 0.3, y: o.y - 0.7 * (o.look ? o.look.size : 1), n, t: 0 });
+
+function blow() {
+  if (turn === 0) {
+    const n = Math.min(foe.health, B.roll(B.maxHit(save.levels[WEAPON])));
+    foe.health -= n; you.hit = 1; foe.hurt = n ? 1 : 0; splat(foe, n);
+    n ? beep(190, 0.09, 'square', 0.05, 0.5) : beep(900, 0.05, 'triangle', 0.04);
+    if (foe.health <= 0) return slay();
+  } else {
+    const n = Math.min(health, B.rollAgainstArmour(foe.maxHit, save.levels[ARMOUR]));
+    health -= n; foe.hit = 1; you.hurt = n ? 1 : 0; splat(you, n);
+    if (n && foe.boss) shake = 1;
+    n ? beep(120, 0.1, 'sawtooth', 0.05, 0.6) : beep(1100, 0.04, 'triangle', 0.03);
+    save.run.health = health;
+    if (health <= 0) return fallen();
+    store();
+  }
+  turn = 1 - turn; timer = 0.22; hud();
+}
+function slay() {
+  save.gold += foe.gold; save.kills++; save.best = Math.max(save.best, square);
+  dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold: foe.gold, t: 0 });
+  log(`You slay the ${foe.look.name}. +${foe.gold.toLocaleString()} gold`, foe.boss ? 'good' : '');
+  if (square === B.WIN_SQUARE) {
+    save.won = true; save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
+    return tune([392, 523, 659, 784, 1047, 1319], 0.14, 'triangle');
+  }
+  foe.boss ? tune([523, 659, 784, 1047], 0.09, 'triangle') : tune([880, 1320], 0.05, 'triangle');
+  square++; Object.assign(save.run, { square, health }); store();
+  if (square % 20 === 1) log(`You enter: ${Art.AREAS[(square - 1) / 20].name}`, 'good');
+  readySquare();
+}
+function fallen() {
+  log(`The ${foe.look.name} strikes you down at square ${square}.`, 'bad');
+  save.run = null; store(); mode = 'fallen'; timer = 1.3; tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
+}
+
+function update(dt) {
+  clock += dt;
+  if (mode !== 'menu') save.seconds += dt;
+  for (const o of [you, foe]) if (o) { o.hit = Math.max(0, o.hit - dt * 4.5); o.hurt = Math.max(0, o.hurt - dt * 5); }
+  shake = Math.max(0, shake - dt * 5);
+  for (const list of [splats, dying, clicks]) { for (const s of list) s.t += dt; }
+  splats = splats.filter(s => s.t < 0.9); dying = dying.filter(s => s.t < 0.5); clicks = clicks.filter(s => s.t < 0.35);
+  if (mode === 'walk') {
+    pathAt += dt * 8.5; you.walk += dt * 17;
+    const i = Math.min(Math.floor(pathAt), path.length - 1), a = path[i], b = path[Math.min(i + 1, path.length - 1)], f = Math.min(1, pathAt - i);
+    you.x = a.x + (b.x - a.x) * f; you.y = a.y + (b.y - a.y) * f;
+    if (b.x !== a.x) you.face = Math.sign(b.x - a.x);
+    if (i === path.length - 1) { you.x = a.x; you.y = a.y; you.face = stops[square].side; mode = 'fight'; turn = 0; timer = 0.1; hud(); }
+  } else if (mode === 'fight') { if ((timer -= dt) <= 0) blow(); }
+  else if (mode === 'fallen') { you.fall = Math.min(1, you.fall + dt * 2.5); if ((timer -= dt) <= 0) shop(square); }
+  else if (mode === 'won') { if ((timer -= dt) <= 0) victory(); }
+  const f = focus(), k = 1 - Math.exp(-dt * 5);
+  cam.x += (f.x - cam.x) * k; cam.y += (f.y - cam.y) * k;
+}
+const focus = () => { const s = stops[square]; return { x: (you.x + s.x + s.side * 0.7) / 2, y: (you.y + s.y) / 2 - (B.isBoss(square) ? 0.95 : 0.35) }; };
+
+// ---- Drawing the world ----
+let tile = 32, W = 0, H = 0, pixel = 1;
+function resize() {
+  const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const css = Math.max(38, Math.min(r.width / 8.4, r.height / 7, 92));
+  pixel = css / Math.min(css, 40); tile = css / pixel;       // draw small and scale up, for chunky pixels
+  canvas.width = W = Math.ceil(r.width / pixel); canvas.height = H = Math.ceil(r.height / pixel);
+}
+new ResizeObserver(resize).observe(canvas);
+
+const vertex = (x, y) => (hash(x, y, 7) - 0.5) * 0.22 + (hash(x >> 2, y >> 2, 9) - 0.5) * 0.12;
+function ground(x, y) {
+  const area = Art.AREAS[areaAt(y + Math.floor(hash(x, y, 5) * 4) - 2)], onRoad = road.has(x + ',' + y);
+  if (area.lava && !clear.has(x + ',' + y) && hash(x >> 1, y >> 1, 11) < 0.24) {
+    const g = Math.sin(clock * 1.6 + hash(x, y) * 6) * 0.1;
+    Art.poly(Art.shade('#e8561c', g), x - 0.52, y - 0.52, x + 0.52, y - 0.52, x + 0.52, y + 0.52, x - 0.52, y + 0.52);
+    Art.poly(Art.shade('#ffb02e', g), x - 0.3, y - 0.1, x + 0.1, y - 0.3, x + 0.35, y + 0.1, x, y + 0.3); return;
+  }
+  const col = onRoad ? area.road : area.ground, a = vertex(x, y), b = vertex(x + 1, y), c = vertex(x + 1, y + 1), d = vertex(x, y + 1), e = 0.52;
+  Art.poly(Art.shade(col, (a + b + d) / 2.2), x - e, y - e, x + e, y - e, x + e, y + e, x - e, y + e);
+  if (hash(x, y, 3) < 0.5) Art.poly(Art.shade(col, (b + c + d) / 2.2), x + e, y - e, x + e, y + e, x - e, y + e);
+  else Art.poly(Art.shade(col, (a + c + d) / 2.2), x - e, y - e, x + e, y + e, x - e, y + e);
+  if (area.stone) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - 0.5, y + 0.45, 1, 0.06); ctx.fillRect(x + (y & 1 ? -0.03 : 0.45), y - 0.5, 0.06, 1); }
+  else if (!onRoad && hash(x, y, 21) < 0.3) { const g = Art.shade(col, 0.2), u = hash(x, y, 22) - 0.5; Art.poly(g, x + u - 0.08, y + 0.1, x + u - 0.02, y + 0.1, x + u - 0.1, y - 0.1); Art.poly(g, x + u, y + 0.1, x + u + 0.06, y + 0.1, x + u + 0.08, y - 0.12); }
+}
+function blueSquare(s) {
+  const pulse = calm.matches ? 0.5 : Math.sin(clock * 5) * 0.5 + 0.5, e = 0.47;
+  ctx.fillStyle = `rgba(31,107,255,${0.62 + pulse * 0.25})`; ctx.fillRect(s.x - e, s.y - e, e * 2, e * 2);
+  ctx.strokeStyle = '#9fd0ff'; ctx.lineWidth = 0.075; ctx.strokeRect(s.x - e, s.y - e, e * 2, e * 2);
+}
+function sprite(o, draw) {
+  ctx.save(); ctx.translate(o.x, o.y + 0.22);
+  if (o.fade !== undefined) { ctx.globalAlpha = 1 - o.fade; ctx.translate(0, o.fade * 0.2); ctx.scale(1 + o.fade * 0.15, 1 - o.fade * 0.6); }
+  if (o.fall) { ctx.rotate(-o.face * o.fall * 1.45); }
+  const flinch = calm.matches ? 0 : Math.sin(o.hurt * Math.PI) * 0.09;
+  ctx.translate(-o.face * flinch, 0); ctx.scale(o.face * (o.look ? o.look.size : 1), o.look ? o.look.size : 1);
+  draw({ t: calm.matches ? 0 : clock + o.x, walk: you.walk, moving: o === you && mode === 'walk', hit: o.hit }); ctx.restore();
+}
+function nameTag(text, x, y) {                      // gold with a hard black shadow
+  ctx.font = `${Math.round(tile * 0.52)}px Jersey, Verdana`;
+  ctx.fillStyle = '#000'; for (const [i, j] of [[1, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) ctx.fillText(text, x + i, y + j);
+  ctx.fillStyle = '#ffd23c'; ctx.fillText(text, x, y);
+}
+function render() {
+  if (!stops || !W) return;
+  Art.use(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const jolt = calm.matches ? 0 : Math.sin(clock * 90) * shake * 0.07, ox = Math.round(W / 2 - (cam.x + jolt) * tile), oy = Math.round(H / 2 - cam.y * tile);
+  ctx.setTransform(tile, 0, 0, tile, ox, oy);
+  const x0 = Math.floor(-ox / tile) - 1, x1 = Math.ceil((W - ox) / tile) + 1, y0 = Math.floor(-oy / tile) - 1, y1 = Math.ceil((H - oy) / tile) + 1;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) ground(x, y);
+  if (mode === 'ready' || mode === 'walk') blueSquare(stops[square]);
+  const things = [];
+  for (let y = y0; y <= y1 + 2; y++) for (let x = x0; x <= x1; x++) {
+    if (clear.has(x + ',' + y) || hash(x, y, 13) > 0.3) continue;
+    const area = areaAt(y); if (Art.AREAS[area].lava && hash(x >> 1, y >> 1, 11) < 0.24) continue;
+    things.push([y, () => { ctx.save(); ctx.translate(x + (hash(x, y, 14) - 0.5) * 0.4, y + 0.3); const s = 0.9 + hash(x, y, 15) * 0.35; ctx.scale(s, s); Art.DECOR[area](hash(x, y, 16), calm.matches ? 0 : clock + x); ctx.restore(); }]);
+  }
+  for (const d of dying) things.push([d.y, () => sprite({ ...d, fade: Math.min(1, d.t / 0.5), hurt: 0 }, d.look.draw)]);
+  if (foe) things.push([foe.y, () => sprite(foe, foe.look.draw)]);
+  things.push([you.y + 0.01, () => sprite(you, a => Art.hero(save.levels[WEAPON], save.levels[ARMOUR], a))]);
+  things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
+  ctx.globalAlpha = 1;
+  for (const k of clicks) { const r = 0.28 * (1 - k.t / 0.35) + 0.06; ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(k.x - r, k.y - r); ctx.lineTo(k.x + r, k.y + r); ctx.moveTo(k.x + r, k.y - r); ctx.lineTo(k.x - r, k.y + r); ctx.stroke(); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = Art.AREAS[areaAt(Math.round(cam.y))].tint; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  nameTag('Vascuas', Math.round(ox + you.x * tile), Math.round(oy + (you.y - 1.5) * tile));
+  for (const s of splats) {
+    const x = Math.round(ox + s.x * tile), rise = calm.matches ? 0 : s.t * (s.gold ? 0.9 : 0.35), y = Math.round(oy + (s.y - rise) * tile);
+    ctx.globalAlpha = Math.min(1, (0.9 - s.t) * 4);
+    if (s.gold) { ctx.font = `${Math.round(tile * 0.55)}px Jersey, Verdana`; ctx.fillStyle = '#000'; ctx.fillText('+' + s.gold, x + 1, y + 1); ctx.fillStyle = '#ffd23c'; ctx.fillText('+' + s.gold, x, y); continue; }
+    const r = tile * 0.3; ctx.fillStyle = s.n ? '#b3201b' : '#2a55b8'; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const q = i % 2 ? r * 0.76 : r * 1.15, a = i / 16 * Math.PI * 2; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    ctx.fill(); ctx.font = `${Math.round(tile * 0.48)}px Jersey, Verdana`; ctx.fillStyle = '#fff'; ctx.fillText(s.n, x, y + 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---- Bars, log and gear ----
+const texts = new Map();
+const put = (id, v) => { if (texts.get(id) !== v) { texts.set(id, v); $(id).textContent = v; } };
+function hud() {
+  const max = maxHealth(), playing = mode !== 'menu';
+  put('hp', `${health} / ${max}`); $('hpbar').firstElementChild.style.transform = `scaleX(${health / max})`;
+  put('gold', save.gold.toLocaleString()); put('square', `Square ${square}`); put('area', Art.AREAS[Math.floor((square - 1) / 20)].name);
+  $('foe').hidden = !playing || !foe;
+  if (foe) { put('foename', foe.look.name); put('foehp', `${foe.health} / ${foe.max}`); $('foebar').firstElementChild.style.transform = `scaleX(${foe.health / foe.max})`; $('foe').className = foe.boss ? 'boss' : ''; }
+  const done = mode === 'won' || (save.won && !save.run) ? 100 : square - 1;
+  [...$('track').children].forEach((el, i) => {
+    el.style.setProperty('--f', Math.max(0, Math.min(1, (done - i * 10) / 10))); el.className = done >= i * 10 + 10 ? 'slain' : '';
+    const b = (save.best - i * 10) / 10; el.style.setProperty('--best', b > 0 && b < 1 ? b : -1);
+  });
+}
+function log(text, kind = '') {
+  const p = document.createElement('p'); p.textContent = text; p.className = kind; $('log').append(p);
+  while ($('log').children.length > 5) $('log').firstChild.remove();
+}
+function icon(el, kind, level = 0) {
+  const g = el.getContext('2d'), s = el.width; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s, s); g.translate(s / 2, s / 2); g.scale(s, s); Art.use(g);
+  if (kind === 'heart') Art.heart();
+  if (kind === 'coin') { Art.blob('#b8871c', 0.03, 0.04, 0.4, 0.4, 10); Art.blob('#ffd23c', -0.02, -0.02, 0.36, 0.36, 10); Art.poly('#b8871c', -0.02, -0.2, 0.12, -0.02, -0.02, 0.16, -0.16, -0.02); }
+  if (kind === 'weapon') Art.sword(Art.WEAPONS[level][1], -0.27, 0.27, Math.PI / 4, 0.68, 0.17, level >= 6);
+  if (kind === 'armour') Art.chest(level);
+}
+function gear() {
+  $('gear').innerHTML = ['weapon', 'armour', 'heart'].map((k, i) => `<div role="img" aria-label="${UPGRADES[i].label} level ${save.levels[i]}"><canvas width="32" height="32"></canvas>${save.levels[i]}</div>`).join('');
+  [...$('gear').querySelectorAll('canvas')].forEach((el, i) => icon(el, ['weapon', 'armour', 'heart'][i], save.levels[i]));
+}
+
+// ---- Panels: title, upgrades, victory ----
+const pct = l => Math.round(B.block(l) * 100) + '%';
+const UPGRADES = [
+  { label: 'Weapon', icon: 'weapon', name: l => Art.WEAPONS[l][0], now: l => `Hits up to ${B.maxHit(l)}`, next: l => B.maxHit(l) },
+  { label: 'Armour', icon: 'armour', name: l => Art.ARMOUR[l][0], now: l => `Blocks ${pct(l)}`, next: pct },
+  { label: 'Vitality', icon: 'heart', name: () => 'Vitality', now: l => `${B.maxHealth(l)} health`, next: l => B.maxHealth(l) }];
+
+function openPanel(html, focusOn) {
+  mode = 'menu'; $('hint').hidden = true; $('panel').innerHTML = html; $('overlay').hidden = false;
+  $('panel').querySelectorAll('canvas').forEach(el => icon(el, el.dataset.icon, +el.dataset.level || 0));
+  (focusOn && $('panel').querySelector(focusOn + ':not(:disabled)') || $('panel')).focus({ preventScroll: true }); gear(); hud();
+}
+const closePanel = () => { $('overlay').hidden = true; if (save.runs === 1 && square === 1) $('hint').hidden = false; };
+const purse = () => `<div class="purse"><canvas class="icon" data-icon="coin" width="24" height="24"></canvas>${save.gold.toLocaleString()}</div>`;
+
+function title() {
+  openPanel(`<h1>Project Vascuas</h1>
+    <p>Click a blue square to walk there and fight what waits beside it. Every kill pays gold, and every tenth square holds a boss.</p>
+    <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon at square 100 to win.</p>
+    <button class="do go" data-do="start">Begin the first run</button>`);
+}
+function shop(fellAt, focusOn) {
+  if (fellAt) shop.head = `You fell at square ${fellAt}`;
+  openPanel(`${purse()}<h1>${shop.head || 'Ready your gear'}</h1><p>Best so far: ${save.best} ${save.best === 1 ? 'square' : 'squares'} cleared.</p>
+    <ul>${UPGRADES.map((u, i) => {
+      const l = save.levels[i], top = l >= B.MAX_LEVEL, cost = B.price(l), short = cost - save.gold;
+      return `<li><canvas width="32" height="32" data-icon="${u.icon}" data-level="${l}"></canvas>
+        <div><b>${top ? u.name(l) : u.name(l + 1)}</b><span>${u.now(l)}${top ? '' : ` → ${u.next(l + 1)}`}</span>
+        <div class="lv" role="img" aria-label="Level ${l} of ${B.MAX_LEVEL}">${Array.from({ length: B.MAX_LEVEL }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</div></div>
+        <button class="do" data-do="buy" data-i="${i}" ${top || short > 0 ? 'disabled' : ''} aria-label="${top ? u.label + ' is at its highest level' : `Buy ${u.label} level ${l + 1} for ${cost} gold`}">${top ? 'Best' : cost.toLocaleString()}<small>${top ? 'level 10' : short > 0 ? 'gold' : 'buy'}</small></button></li>`;
+    }).join('')}</ul>
+    <button class="do go" data-do="start">Start run ${save.runs + 1}</button>
+    <button class="quiet" data-do="reset">Erase progress and start over</button>`, focusOn);
+}
+function victory() {
+  const m = Math.max(1, Math.round(save.seconds / 60));
+  openPanel(`<h1>The Elder Dragon is slain!</h1><p>All 100 squares are clear, and the realm of Vascuas is safe. You did it.</p>
+    <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
+    <button class="do go" data-do="again">Play again from the start</button>`);
+}
+function wipe() { save = { ...fresh(), sound: save.sound }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
+function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); splats = []; dying = []; cam.x = 0; cam.y = -1; }
+
+$('panel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const act = b.dataset.do;
+  if (act === 'start') startRun();
+  if (act === 'again') wipe();
+  if (act === 'buy') {
+    const i = +b.dataset.i, cost = B.price(save.levels[i]);
+    if (save.levels[i] >= B.MAX_LEVEL || cost > save.gold) return;
+    save.gold -= cost; save.levels[i]++; health = maxHealth(); store(); tune([660, 990], 0.06, 'triangle'); shop(0, `[data-i="${i}"]`);
+  }
+  if (act === 'reset') { if (b.dataset.sure) wipe(); else { b.dataset.sure = 1; b.textContent = 'Press again to erase all gold and gear'; } }
+});
+
+// ---- Input ----
+canvas.addEventListener('pointerdown', e => {
+  if (mode !== 'ready' || e.button > 0) return;
+  const r = canvas.getBoundingClientRect(), s = stops[square];
+  const x = (e.clientX - r.left) / pixel, y = (e.clientY - r.top) / pixel;
+  const sx = W / 2 + (s.x - cam.x) * tile, sy = H / 2 + (s.y - cam.y) * tile;
+  if (Math.max(Math.abs(x - sx), Math.abs(y - sy)) <= tile * 0.72) clickSquare();
+});
+canvas.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); clickSquare(); } });
+$('sound').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="on" d="M16 8h2v8h-2zM20 5h2v14h-2z"/><path class="off" d="M15 8l1.500-1.500 6 9L21 17z M21 6.500L22.500 8l-6 9L15 15.500z"/></svg>';
+const showSound = () => $('sound').setAttribute('aria-pressed', save.sound);
+$('sound').addEventListener('click', () => { save.sound = !save.sound; showSound(); store(); beep(660, 0.08, 'triangle'); });
+addEventListener('pagehide', store);
+
+// ---- Go ----
+$('track').innerHTML = '<i></i>'.repeat(10);
+document.querySelectorAll('header .icon').forEach(el => icon(el, el.dataset.icon));
+showSound(); reset(); resize(); gear();
+if (save.run) { startRun(true); log('Your run continues.'); }
+else if (save.won) victory();
+else if (save.runs) shop(); else title();
+let last = performance.now();
+requestAnimationFrame(function frame(now) {
+  update(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render(); requestAnimationFrame(frame);
+});
+}

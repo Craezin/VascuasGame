@@ -1,0 +1,302 @@
+// All of the game's pictures, drawn in code as flat-shaded low-poly shapes.
+// One unit is one map tile. Sprites stand on (0,0), face right, and go up into negative y.
+const Art = (() => {
+  let c;
+  const cache = new Map();
+  function shade(hex, k) {                       // k below 0 darkens, above 0 lightens
+    const step = Math.round(k * 20), key = hex + step;
+    let out = cache.get(key);
+    if (!out) {
+      const n = parseInt(hex.slice(1), 16), to = step > 0 ? 255 : 0, f = Math.min(1, Math.abs(step) / 20);
+      out = '#' + [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - f) + to * f).toString(16).padStart(2, '0')).join('');
+      cache.set(key, out);
+    }
+    return out;
+  }
+  function poly(col, ...p) {
+    c.fillStyle = col; c.beginPath(); c.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+    c.closePath(); c.fill();
+  }
+  // A faceted ball: a fan of triangles, each lit by the angle it faces.
+  function blob(col, x, y, rx, ry = rx, n = 8, turn = 0) {
+    const pt = i => { const a = i / n * Math.PI * 2 + turn; return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; };
+    const rim = []; for (let i = 0; i < n; i++) rim.push(...pt(i));
+    poly(col, ...rim);
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * Math.PI * 2 + turn;
+      const lit = -(Math.cos(a) * 0.5 + Math.sin(a) * 0.85);
+      poly(shade(col, lit * 0.28), x - rx * 0.18, y - ry * 0.22, ...pt(i), ...pt(i + 1));
+    }
+  }
+  // A tapered bar with a light side and a dark side.
+  function limb(col, x1, y1, x2, y2, w1, w2 = w1) {
+    const d = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / d / 2, ny = (x2 - x1) / d / 2;
+    const s = nx + ny * 1.5 < 0 ? 1 : -1;
+    poly(shade(col, -0.2), x1 + nx * w1, y1 + ny * w1, x2 + nx * w2, y2 + ny * w2, x2 - nx * w2, y2 - ny * w2, x1 - nx * w1, y1 - ny * w1);
+    poly(shade(col, 0.08), x1 + nx * w1 * s, y1 + ny * w1 * s, x2 + nx * w2 * s, y2 + ny * w2 * s, x2, y2, x1, y1);
+  }
+  const eye = (x, y, col = '#ffe14a', r = 0.035) => { c.fillStyle = col; c.fillRect(x - r, y - r, r * 2, r * 2); };
+  function shadow(rx, ry = rx * 0.4) {
+    c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(0.05, 0.02, rx, ry, 0, 0, 7); c.fill();
+  }
+
+  // ---- Gear: index is the upgrade level, 0 to 10 ----
+  const WEAPONS = [
+    ['Wooden sword', '#9a7444'], ['Bronze sword', '#b9793a'], ['Iron sword', '#8f8b86'], ['Steel sword', '#c3ccd2'],
+    ['Silver blade', '#e8eef2'], ['Cobalt blade', '#4b78d8'], ['Ember blade', '#ee6a2c'], ['Obsidian blade', '#4a3d60'],
+    ['Storm blade', '#5fe0e6'], ['Dragonbone blade', '#f0e2b4'], ['Sunforged blade', '#ffd23c']];
+  const ARMOUR = [
+    ['Linen shirt', '#b8a47c'], ['Leather armour', '#8a5a30'], ['Bronze mail', '#b07238'], ['Iron mail', '#827e7a'],
+    ['Steel plate', '#b4bec6'], ['Cobalt plate', '#3f66bd'], ['Ember plate', '#c94a22'], ['Obsidian plate', '#443a58'],
+    ['Storm plate', '#3fb6bd'], ['Dragonscale', '#2f8a4c'], ['Sunforged plate', '#eab52a']];
+
+  function sword(col, x, y, ang, len = 0.72, w = 0.13, glow) {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    limb('#5b3a1e', 0, 0.12, 0, -0.04, 0.08);
+    poly(shade(col, -0.35), -0.15, -0.03, 0.15, -0.03, 0.13, -0.1, -0.13, -0.1);
+    if (glow) { c.globalAlpha = 0.25; poly(col, -w * 1.3, -0.08, w * 1.3, -0.08, w, -len, 0, -len - 0.22, -w, -len); c.globalAlpha = 1; }
+    poly(shade(col, 0.25), -w / 2, -0.1, 0, -0.1, 0, -len - 0.12, -w / 2, -len);
+    poly(shade(col, -0.18), w / 2, -0.1, 0, -0.1, 0, -len - 0.12, w / 2, -len);
+    c.restore();
+  }
+
+  // o: skin, top, legs, helm, horn, plume, blade, shield, bony, robe, cape, crown, hood
+  function person(o, a) {
+    const step = Math.sin(a.walk) * (a.moving ? 0.17 : 0), bob = a.moving ? Math.abs(Math.cos(a.walk)) * 0.05 : Math.sin(a.t * 2.4) * 0.012;
+    const lw = o.bony ? 0.08 : 0.17, skin = o.skin || '#d9a070';
+    shadow(0.36);
+    if (o.cape) poly(shade(o.cape, -0.15), -0.16, -1.02 - bob, 0.1, -1.02 - bob, -0.1, -0.12, -0.44 - step * 0.5, -0.1);
+    if (o.robe) {
+      poly(shade(o.top, -0.22), -0.2, -0.95, 0.2, -0.95, 0.34, 0, -0.34, 0);
+      poly(o.top, -0.2, -0.95, 0.05, -0.95, 0, 0, -0.34, 0);
+    } else {
+      limb(shade(o.legs, -0.12), 0.07, -0.55, 0.09 - step, -0.03, lw, lw * 0.85);
+      limb(o.legs, -0.07, -0.55, -0.08 + step, -0.01, lw, lw * 0.85);
+      poly(o.boots || '#4a3220', -0.17 + step, 0.02, 0.06 + step, 0.02, 0.0 + step, -0.11, -0.16 + step, -0.11);
+      poly(shade(o.boots || '#4a3220', -0.2), 0 - step, 0.0, 0.22 - step, 0, 0.16 - step, -0.12, 0.01 - step, -0.12);
+    }
+    c.save(); c.translate(0, -bob);
+    limb(o.bony ? skin : shade(o.top, -0.15), 0.18, -0.93, 0.34, -0.62, lw * 0.9, lw * 0.75);
+    if (o.shield) { blob(o.shield, 0.36, -0.62, 0.17, 0.25, 6, 0.52); blob(shade(o.shield, 0.35), 0.36, -0.62, 0.06, 0.08, 4); }
+    if (o.bony) {
+      limb(skin, 0, -0.98, 0, -0.5, 0.07);
+      for (let i = 0; i < 3; i++) limb(skin, -0.17 + i * 0.02, -0.9 + i * 0.12, 0.17 - i * 0.02, -0.9 + i * 0.12, 0.055);
+      if (o.armoured) { poly(o.top, -0.24, -1.0, 0.24, -1.0, 0.16, -0.62, -0.16, -0.62); poly(shade(o.top, 0.2), -0.24, -1.0, 0, -1.0, 0, -0.62, -0.16, -0.62); }
+    } else if (!o.robe) {
+      poly(shade(o.top, -0.2), 0, -1.02, 0.23, -0.98, 0.17, -0.5, 0, -0.5);
+      poly(shade(o.top, 0.1), 0, -1.02, -0.23, -0.98, -0.17, -0.5, 0, -0.5);
+      poly(shade(o.legs, -0.4), -0.18, -0.57, 0.18, -0.57, 0.17, -0.49, -0.17, -0.49);
+    }
+    if (o.shoulder) { blob(o.shoulder, -0.23, -0.96, 0.13, 0.11, 6); blob(shade(o.shoulder, -0.15), 0.23, -0.95, 0.11, 0.1, 6); }
+    // head
+    blob(skin, 0.02, -1.17, 0.17, 0.19, 8, 0.3);
+    if (o.bony) { eye(0.05, -1.18, '#1a1420', 0.04); eye(0.14, -1.18, '#1a1420', 0.035); if (o.eyes) { eye(0.05, -1.18, o.eyes, 0.022); eye(0.14, -1.18, o.eyes, 0.02); } }
+    else { eye(0.06, -1.16, o.eyes || '#22160e', 0.022); eye(0.14, -1.16, o.eyes || '#22160e', 0.022); }
+    if (o.hair) poly(o.hair, -0.17, -1.08, -0.18, -1.27, -0.04, -1.4, 0.14, -1.35, 0.19, -1.25, -0.02, -1.24, -0.07, -1.08);
+    if (o.hood) poly(o.hood, -0.24, -0.95, -0.22, -1.26, 0, -1.46, 0.2, -1.32, 0.0, -1.3, -0.05, -1.0);
+    if (o.mask) poly(o.mask, -0.08, -1.13, 0.18, -1.13, 0.14, -0.99, -0.04, -0.99);
+    if (o.helm) {
+      poly(shade(o.helm, -0.15), -0.2, -1.05, -0.21, -1.28, 0, -1.43, 0.2, -1.29, 0.21, -1.21, 0, -1.21, -0.02, -1.02);
+      poly(shade(o.helm, 0.22), -0.21, -1.28, 0, -1.43, 0, -1.22, -0.19, -1.18);
+      if (o.visor) { poly(shade(o.helm, -0.3), 0, -1.22, 0.21, -1.22, 0.18, -1.0, 0, -0.98); eye(0.1, -1.15, o.visor, 0.03); eye(0.17, -1.15, o.visor, 0.025); }
+    }
+    if (o.plume) poly(o.plume, -0.02, -1.4, -0.18, -1.62, -0.4, -1.5, -0.34, -1.22, -0.2, -1.34);
+    if (o.horn) { poly(o.horn, -0.16, -1.34, -0.3, -1.6, -0.05, -1.42); poly(shade(o.horn, -0.2), 0.12, -1.36, 0.3, -1.6, 0.19, -1.28); }
+    if (o.crown) poly(o.crown, -0.18, -1.27, -0.22, -1.5, -0.09, -1.38, 0.01, -1.56, 0.1, -1.38, 0.23, -1.5, 0.19, -1.27);
+    // weapon arm swings with the attack
+    const swing = Math.sin(a.hit * Math.PI), hx = -0.26 + swing * 0.62, hy = -0.6 - swing * 0.2;
+    if (o.staff) { limb('#4c3560', hx, 0, hx + 0.02, -1.35, 0.07); blob(o.staff, hx + 0.02, -1.45, 0.12 + Math.sin(a.t * 5) * 0.015, undefined, 6); }
+    else if (o.blade) sword(o.blade, hx, hy, -0.35 + swing * 1.9, o.len || 0.72, o.wide || 0.13, o.glow);
+    limb(o.bony ? skin : o.top, -0.2, -0.93, hx, hy, lw * 0.95, lw * 0.75);
+    blob(o.bony ? skin : o.glove || skin, hx, hy, 0.07, 0.07, 6);
+    c.restore();
+  }
+
+  function hero(weapon, armour, a) {
+    const m = ARMOUR[armour][1];
+    person({ top: m, legs: armour >= 3 ? shade(m, -0.25) : '#5a4a68', blade: WEAPONS[weapon][1], glow: weapon >= 6,
+      len: 0.66 + weapon * 0.022, wide: 0.11 + weapon * 0.006, hair: armour < 4 ? '#6b3f1d' : null, helm: armour >= 4 ? m : null,
+      shoulder: armour >= 2 ? shade(m, 0.12) : null, shield: armour >= 3 ? m : null, plume: armour >= 8 ? '#d8362a' : null,
+      cape: armour >= 6 ? '#8c1f2c' : null, boots: armour >= 5 ? shade(m, -0.4) : null, glove: armour >= 5 ? shade(m, -0.2) : null }, a);
+  }
+
+  // Four-legged beasts. Rats, wolves and hounds share a frame with different proportions.
+  function beast(o, a) {
+    const g = i => Math.sin(a.t * 3 + i) * 0.015, lunge = Math.sin(a.hit * Math.PI);
+    shadow(0.5 * o.long);
+    c.save(); c.translate(lunge * 0.2, -lunge * 0.08);
+    const L = 0.36 * o.long, h = o.leg, y = -h - o.fat * 0.75;
+    if (o.rat) { limb(o.tail, -L - 0.05, y + 0.08, -L - 0.38, y + 0.02 + g(1) * 4, 0.07, 0.04); limb(o.tail, -L - 0.38, y + 0.02 + g(1) * 4, -L - 0.6, y - 0.12, 0.04, 0.015); }
+    else { limb(o.col, -L, y - 0.05, -L - 0.34, y - 0.18 + g(0) * 5, 0.13, 0.2); limb(shade(o.col, 0.15), -L - 0.34, y - 0.18 + g(0) * 5, -L - 0.52, y - 0.2 + g(0) * 6, 0.18, 0.02); }
+    for (const [x, d] of [[-L + 0.08, -0.25], [L - 0.02, -0.25]]) limb(shade(o.col, d), x, y + 0.1, x + 0.04, 0, 0.13, 0.08);
+    blob(o.col, -L * 0.45, y, L * 0.85, o.fat, 8, 0.2);
+    blob(o.col, L * 0.4, y - 0.04, L * 0.8, o.fat * 1.08, 8, 0.5);
+    for (const x of [-L - 0.02, L - 0.12]) limb(o.col, x, y + 0.08, x + 0.03, 0.03, 0.15, 0.09);
+    const hx = L + 0.24, hy = y - (o.rat ? 0.02 : 0.24);
+    if (!o.rat) limb(o.col, L * 0.6, y - 0.05, hx, hy, 0.34, 0.26);
+    if (o.mane) for (let i = 0; i < 5; i++) { const f = Math.sin(a.t * 9 + i * 2) * 0.05; poly(i % 2 ? o.mane : shade(o.mane, 0.3), -L + i * 0.17, y - o.fat * 0.7, -L + 0.16 + i * 0.17, y - o.fat * 0.7 - 0.04, -L + 0.02 + i * 0.17, y - o.fat - 0.24 - f - i * 0.03); }
+    const ear = shade(o.rat ? o.tail : o.col, -0.1);
+    if (o.rat) { blob(ear, hx - 0.12, hy - 0.17, 0.1, 0.11, 6); blob(ear, hx + 0.03, hy - 0.17, 0.08, 0.1, 6); }
+    else { poly(ear, hx - 0.14, hy - 0.08, hx - 0.12, hy - 0.36, hx, hy - 0.13); poly(shade(ear, 0.15), hx - 0.02, hy - 0.1, hx + 0.03, hy - 0.34, hx + 0.1, hy - 0.08); }
+    blob(o.col, hx, hy, 0.18, 0.16, 7);
+    poly(shade(o.col, 0.12), hx + 0.06, hy - 0.1, hx + 0.38, hy + 0.01, hx + 0.36, hy + 0.08, hx + 0.05, hy + 0.05);
+    poly(shade(o.col, -0.25), hx + 0.05, hy + 0.06, hx + 0.32, hy + 0.09 + lunge * 0.07, hx + 0.05, hy + 0.15);
+    if (!o.rat || o.teeth) { poly('#f3ecd8', hx + 0.27, hy + 0.06, hx + 0.33, hy + 0.06, hx + 0.3, hy + 0.15); poly('#f3ecd8', hx + 0.18, hy + 0.06, hx + 0.23, hy + 0.06, hx + 0.2, hy + 0.13); }
+    eye(hx + 0.37, hy + 0.02, o.rat ? '#d98a92' : '#1a1412', 0.035); eye(hx + 0.07, hy - 0.05, o.eyes, 0.03);
+    c.restore();
+  }
+
+  function goose(o, a) {
+    const l = Math.sin(a.hit * Math.PI), w = Math.sin(a.t * 4) * 0.02;
+    shadow(0.34);
+    limb('#e08a28', -0.05, -0.3, -0.05, 0, 0.06); limb('#c87418', 0.09, -0.3, 0.1, 0, 0.06);
+    poly('#e08a28', -0.1, 0.03, 0.08, 0.03, -0.03, -0.05); poly('#c87418', 0.05, 0.02, 0.23, 0.02, 0.1, -0.05);
+    poly('#d5d2c4', -0.3, -0.5, -0.58, -0.66 + w, -0.28, -0.32);
+    blob('#eeece2', 0, -0.45, 0.35, 0.24, 8, 0.2);
+    limb('#eeece2', 0.24, -0.5, 0.3 + l * 0.16, -0.98 + l * 0.22, 0.18, 0.12);
+    const hx = 0.33 + l * 0.2, hy = -1.03 + l * 0.24;
+    blob('#f4f2ea', hx, hy, 0.12, 0.11, 7);
+    poly('#e8902a', hx + 0.08, hy - 0.05, hx + 0.32, hy - l * 0.04, hx + 0.08, hy + 0.02); poly('#b86a18', hx + 0.08, hy + 0.02, hx + 0.26, hy + 0.05 + l * 0.05, hx + 0.06, hy + 0.07);
+    poly('#7a1c12', hx - 0.02, hy - 0.1, hx + 0.1, hy - 0.05, hx + 0.09, hy - 0.08); eye(hx + 0.04, hy - 0.03, '#22160e', 0.022);
+    poly('#c9c6b8', -0.26, -0.5, 0.12, -0.6, 0.02, -0.36 - l * 0.3, -0.3, -0.34 - l * 0.6);
+  }
+
+  function spider(o, a) {
+    const l = Math.sin(a.hit * Math.PI);
+    shadow(0.62);
+    c.save(); c.translate(l * 0.18, -l * 0.05);
+    for (let i = 0; i < 4; i++) for (const far of [1, 0]) {
+      const s = Math.sin(a.t * 6 + i * 1.7 + far) * 0.03, bx = 0.18 - i * 0.12, kx = bx + (0.42 - i * 0.28) * (far ? 0.85 : 1), fx = bx + (0.68 - i * 0.44);
+      const col = shade(o.col, far ? -0.3 : 0.05);
+      limb(col, bx, -0.36, kx, -0.74 - s + far * 0.06, 0.08, 0.07); limb(col, kx, -0.74 - s + far * 0.06, fx, far * -0.08, 0.07, 0.03);
+    }
+    blob(o.col, -0.34, -0.5, 0.37, 0.32, 9, 0.2);
+    poly(o.mark, -0.42, -0.72, -0.26, -0.72, -0.34, -0.54); poly(shade(o.mark, -0.2), -0.34, -0.54, -0.44, -0.36, -0.24, -0.36);
+    blob(shade(o.col, 0.08), 0.12, -0.4, 0.21, 0.18, 7);
+    for (const [x, y] of [[0.2, -0.46], [0.27, -0.42], [0.13, -0.49], [0.24, -0.35]]) eye(x, y, o.eyes, 0.026);
+    poly('#efe4c8', 0.24, -0.3, 0.31, -0.3, 0.28, -0.14 + l * 0.05); poly('#cfc2a0', 0.15, -0.28, 0.21, -0.28, 0.18, -0.13 + l * 0.05);
+    if (o.crown) poly(o.crown, 0.02, -0.53, -0.02, -0.76, 0.08, -0.64, 0.15, -0.8, 0.2, -0.64, 0.31, -0.72, 0.26, -0.5);
+    c.restore();
+  }
+
+  function ghost(o, a) {
+    const f = Math.sin(a.t * 2.6) * 0.06, l = Math.sin(a.hit * Math.PI) * 0.22;
+    shadow(0.28);
+    c.save(); c.globalAlpha *= 0.82; c.translate(l, -0.16 + f);
+    const w = i => Math.sin(a.t * 5 + i) * 0.04;
+    poly('#7fa9b4', -0.3, -0.7, -0.17, -1.1, 0.06, -1.22, 0.26, -1.06, 0.33, -0.6, 0.36, w(0), 0.2, -0.14, 0.08, 0.04 + w(1), -0.08, -0.14, -0.24, 0.02 + w(2), -0.42, -0.1);
+    poly('#c6e6e8', -0.3, -0.7, -0.17, -1.1, 0.06, -1.22, 0.02, -0.5, -0.08, -0.14, -0.24, 0.02 + w(2), -0.42, -0.1);
+    limb('#c6e6e8', 0.1, -0.72, 0.48, -0.74 + w(3), 0.14, 0.05); limb('#a4ccd2', -0.12, -0.68, 0.34, -0.55 + w(4), 0.14, 0.05);
+    eye(0.05, -0.95, '#12232b', 0.05); eye(0.19, -0.95, '#12232b', 0.045); poly('#12232b', 0.05, -0.83, 0.2, -0.83, 0.17, -0.7 + l * 0.2, 0.09, -0.7 + l * 0.2);
+    c.restore();
+  }
+
+  function wing(col, x, y, s, flap) {
+    const t = y - 0.5 * s - flap;
+    poly(shade(col, -0.25), x, y, x - 0.42 * s, t, x - 0.95 * s, t + 0.12, x - 0.8 * s, y + 0.02, x - 0.55 * s, y - 0.04, x - 0.38 * s, y + 0.16, x - 0.2 * s, y + 0.04);
+    poly(shade(col, 0.05), x, y, x - 0.42 * s, t, x - 0.55 * s, y - 0.04, x - 0.38 * s, y + 0.16, x - 0.2 * s, y + 0.04);
+    limb(shade(col, -0.4), x, y, x - 0.42 * s, t, 0.07, 0.04);
+  }
+
+  function fiend(o, a) {
+    const l = Math.sin(a.hit * Math.PI), fl = Math.sin(a.t * 5) * 0.08, k = o.big ? 1.15 : 0.85;
+    shadow(0.36);
+    c.save(); c.translate(l * 0.18, o.big ? 0 : -0.1 + fl * 0.4); c.scale(k, k);
+    wing(o.wing, -0.05, -0.85, o.big ? 1 : 0.7, fl);
+    limb(o.col, -0.12, -0.4, -0.5, -0.2, 0.09, 0.05); poly(shade(o.col, -0.3), -0.46, -0.28, -0.68, -0.26, -0.5, -0.1);
+    limb(shade(o.col, -0.2), 0.08, -0.5, 0.14, 0, 0.17, 0.1); limb(o.col, -0.1, -0.5, -0.1, 0.02, 0.19, 0.11);
+    blob(o.col, 0, -0.72, 0.27, 0.32, 8, 0.3); blob(shade(o.col, 0.15), 0.07, -0.65, 0.14, 0.2, 7);
+    limb(shade(o.col, -0.15), 0.18, -0.85, 0.42, -0.62, 0.13, 0.1);
+    blob(o.col, 0.08, -1.12, 0.2, 0.19, 8);
+    poly('#efe2c2', -0.06, -1.24, -0.18, -1.5, 0.05, -1.29); poly('#cdbd97', 0.16, -1.27, 0.32, -1.5, 0.25, -1.2);
+    eye(0.11, -1.14, '#ffe14a', 0.034); eye(0.22, -1.14, '#ffe14a', 0.03); poly('#2a0c08', 0.07, -1.05, 0.25, -1.05, 0.18, -0.98);
+    limb(shade(o.col, 0.06), -0.2, -0.88, -0.2 + l * 0.66, -0.52 - l * 0.35, 0.15, 0.11);
+    if (o.big) sword('#ff8a2a', -0.2 + l * 0.66, -0.52 - l * 0.35, -0.3 + l * 1.8, 0.75, 0.15, true);
+    c.restore();
+  }
+
+  function golem(o, a) {
+    const l = Math.sin(a.hit * Math.PI), b = Math.sin(a.t * 2) * 0.02, hot = shade('#ff7a1a', Math.sin(a.t * 4) * 0.15);
+    shadow(0.55);
+    limb(o.col, -0.2, -0.45, -0.24, 0, 0.3, 0.34); limb(shade(o.col, -0.15), 0.2, -0.45, 0.24, 0, 0.28, 0.32);
+    limb(shade(o.col, -0.1), 0.38, -0.95, 0.58, -0.42, 0.24, 0.32);
+    blob(o.col, 0, -0.8 - b, 0.5, 0.45, 7, 0.2);
+    poly(hot, -0.2, -1.0, -0.06, -0.86, -0.12, -0.72, 0.06, -0.6, -0.02, -0.72, 0.04, -0.88); poly(hot, 0.18, -0.95, 0.3, -0.75, 0.2, -0.6, 0.24, -0.76);
+    blob(shade(o.col, 0.08), 0.12, -1.27 - b, 0.2, 0.17, 6); eye(0.13, -1.28 - b, '#ffd94a', 0.04); eye(0.25, -1.28 - b, '#ffd94a', 0.035);
+    limb(o.col, -0.42, -1.0, -0.56 + l * 0.95, -0.4 - l * 0.6, 0.26, 0.3); blob(shade(o.col, 0.05), -0.56 + l * 0.95, -0.36 - l * 0.6, 0.23, 0.21, 6);
+  }
+
+  function dragon(o, a) {
+    const l = Math.sin(a.hit * Math.PI), fl = Math.sin(a.t * 3) * 0.1;
+    shadow(0.75, 0.24);
+    wing(shade(o.wing, -0.15), 0.12, -0.72, 0.9 * o.span, fl * 0.7);
+    limb(o.col, -0.4, -0.42, -0.85, -0.16, 0.3, 0.15); limb(o.col, -0.85, -0.16, -1.15, -0.32 + fl * 0.3, 0.15, 0.03); poly(shade(o.col, -0.3), -1.1, -0.36, -1.34, -0.44 + fl * 0.3, -1.12, -0.22);
+    limb(shade(o.col, -0.25), -0.2, -0.4, -0.18, 0, 0.2, 0.14); limb(shade(o.col, -0.25), 0.36, -0.4, 0.42, 0, 0.18, 0.13);
+    blob(o.col, 0, -0.52, 0.52, 0.32, 9, 0.1); poly(o.belly, 0.02, -0.26, 0.42, -0.36, 0.5, -0.55, 0.38, -0.44, 0, -0.34);
+    limb(o.col, -0.33, -0.42, -0.34, 0.02, 0.28, 0.16); limb(o.col, 0.24, -0.4, 0.26, 0.03, 0.24, 0.15);
+    const hx = 0.72 + l * 0.22, hy = -1.12 + l * 0.32;
+    limb(o.col, 0.34, -0.6, 0.56 + l * 0.05, -0.92 + l * 0.14, 0.34, 0.24); limb(o.col, 0.54 + l * 0.05, -0.88 + l * 0.14, hx, hy, 0.25, 0.2);
+    for (let i = 0; i < 4; i++) poly(o.spike, -0.4 + i * 0.2, -0.74 - (i % 3 ? 0.06 : 0), -0.27 + i * 0.2, -0.78, -0.38 + i * 0.2, -0.98);
+    poly('#efe2c2', hx - 0.1, hy - 0.1, hx - 0.38, hy - 0.3, hx + 0.02, hy - 0.17);
+    blob(o.col, hx, hy, 0.19, 0.16, 7);
+    poly(shade(o.col, 0.12), hx, hy - 0.12, hx + 0.42, hy - 0.03, hx + 0.42, hy + 0.05, hx, hy + 0.05);
+    poly(shade(o.col, -0.25), hx, hy + 0.05, hx + 0.36, hy + 0.09 + l * 0.12, hx, hy + 0.15);
+    poly('#f6efd8', hx + 0.32, hy + 0.04, hx + 0.38, hy + 0.04, hx + 0.35, hy + 0.12); poly('#f6efd8', hx + 0.2, hy + 0.04, hx + 0.26, hy + 0.04, hx + 0.23, hy + 0.11);
+    eye(hx + 0.08, hy - 0.05, '#ffe14a', 0.035);
+    if (l > 0.2) { poly('#ff7a1a', hx + 0.38, hy + 0.06, hx + 0.75, hy - 0.02, hx + 0.9, hy + 0.2, hx + 0.65, hy + 0.32); poly('#ffd94a', hx + 0.4, hy + 0.08, hx + 0.65, hy + 0.06, hx + 0.72, hy + 0.2); }
+    wing(o.wing, -0.02, -0.7, 1.05 * o.span, fl);
+  }
+
+  // ---- The bestiary. Each area is 20 squares: two monsters, a halfway boss and an end boss. ----
+  const M = (name, draw, look, size = 1) => ({ name, size, draw: a => draw(look, a) });
+  const AREAS = [
+    { name: 'Farmland', ground: '#5d7d35', road: '#95794c', tint: 'rgba(255,214,120,.05)',
+      monsters: [M('Rat', beast, { rat: 1, col: '#7a6450', tail: '#c08a86', long: 0.75, leg: 0.1, fat: 0.17, eyes: '#1a1010' }), M('Angry Goose', goose, {})],
+      bosses: [M('Giant Rat', beast, { rat: 1, teeth: 1, col: '#5c4638', tail: '#b87a78', long: 0.95, leg: 0.14, fat: 0.26, eyes: '#ff4a2a' }, 1.55),
+        M('Bandit Chief', person, { skin: '#c98d5e', top: '#7c2b22', legs: '#3c3226', hood: '#5c1c18', mask: '#2a1c18', blade: '#c3ccd2', len: 0.8, wide: 0.17, cape: '#3a1614' }, 1.4)] },
+    { name: 'Forest', ground: '#35582c', road: '#6b5836', tint: 'rgba(10,40,20,.14)',
+      monsters: [M('Wolf', beast, { col: '#7d7f84', long: 0.95, leg: 0.32, fat: 0.19, eyes: '#ffd23c' }), M('Forest Spider', spider, { col: '#4a3a2c', mark: '#a86a2a', eyes: '#ff5a3a' }, 0.8)],
+      bosses: [M('Alpha Wolf', beast, { col: '#3a3d48', long: 1, leg: 0.34, fat: 0.23, eyes: '#ff4a2a' }, 1.5), M('Spider Queen', spider, { col: '#3b2348', mark: '#d8362a', eyes: '#7dff6a', crown: '#eab52a' }, 1.5)] },
+    { name: 'Crypt', ground: '#4b4a55', road: '#6d6a70', stone: 1, tint: 'rgba(20,16,50,.24)',
+      monsters: [M('Skeleton', person, { bony: 1, skin: '#e2dac0', top: '#e2dac0', legs: '#e2dac0', boots: '#cfc6a8', blade: '#8f8b86' }), M('Ghost', ghost, {})],
+      bosses: [M('Bone Knight', person, { bony: 1, armoured: 1, skin: '#e2dac0', top: '#4d5568', legs: '#d5ccb0', boots: '#4d5568', helm: '#4d5568', horn: '#e2dac0', shoulder: '#5b6478', shield: '#4d5568', blade: '#c3ccd2', len: 0.9, wide: 0.18, eyes: '#5fe0ff' }, 1.5),
+        M('Lich', person, { bony: 1, robe: 1, skin: '#d8dcc0', top: '#4a2468', legs: '#4a2468', crown: '#eab52a', staff: '#6aff8a', shoulder: '#5e3080', eyes: '#6aff8a' }, 1.55)] },
+    { name: 'Volcano', ground: '#46332e', road: '#6a5048', lava: 1, tint: 'rgba(255,70,10,.10)',
+      monsters: [M('Imp', fiend, { col: '#c2412c', wing: '#6e2030' }, 0.95), M('Fire Hound', beast, { col: '#5a2420', long: 0.95, leg: 0.32, fat: 0.2, eyes: '#ffe14a', mane: '#ff7a1a' })],
+      bosses: [M('Magma Brute', golem, { col: '#5b4a4c' }, 1.4), M('Greater Fiend', fiend, { big: 1, col: '#8e1f24', wing: '#3a1424' }, 1.45)] },
+    { name: "Dragon's Keep", ground: '#575266', road: '#7a3038', stone: 1, tint: 'rgba(40,10,50,.16)',
+      monsters: [M('Dark Knight', person, { top: '#3a3e4c', legs: '#2c303c', boots: '#1e212a', helm: '#3a3e4c', visor: '#ff4a2a', shoulder: '#4a4f60', shield: '#6a1f2a', blade: '#aab4bc' }), M('Drake', dragon, { col: '#4a7f8a', wing: '#2f5a68', belly: '#cfc49a', spike: '#24424c', span: 0.6 }, 0.8)],
+      bosses: [M('Black Champion', person, { top: '#23222c', legs: '#1b1a22', boots: '#121118', helm: '#23222c', visor: '#c05aff', plume: '#8a2ac0', shoulder: '#34323f', shield: '#23222c', cape: '#4a1670', blade: '#8a5ad8', len: 0.95, wide: 0.19, glow: 1 }, 1.55),
+        M('Elder Dragon', dragon, { col: '#a82820', wing: '#641420', belly: '#e8b860', spike: '#3c0e12', span: 1.15 }, 1.75)] },
+  ];
+
+  // ---- Scenery ----
+  const DECOR = [
+    (k, t) => { if (k < 0.4) tree('#4f7a2c', t); else if (k < 0.7) wheat(t); else if (k < 0.88) bush('#5f8a34'); else fence(); },
+    (k, t) => { if (k < 0.72) pine(t); else if (k < 0.86) mushroom(); else rock('#6a7064'); },
+    (k, t) => { if (k < 0.5) grave(k); else if (k < 0.72) pillar('#6f6c7a'); else if (k < 0.86) candle(t); else bones(); },
+    (k, t) => { if (k < 0.6) spire(); else if (k < 0.85) rock('#5b4540'); else bones(); },
+    (k, t) => { if (k < 0.4) pillar('#8a8398'); else if (k < 0.75) brazier(t); else banner(t); },
+  ];
+  function tree(col, t) { shadow(0.5); limb('#6a4726', 0, 0, 0.02, -0.75, 0.2, 0.14); const s = Math.sin(t) * 0.015; blob(shade(col, -0.12), 0.2 + s, -0.95, 0.38, 0.32, 7); blob(col, -0.18 + s, -1.05, 0.42, 0.36, 7, 0.4); blob(shade(col, 0.08), 0.05 + s, -1.35, 0.36, 0.3, 7, 0.2); }
+  function pine(t) { shadow(0.42); limb('#4c3420', 0, 0, 0, -0.4, 0.16); for (let i = 0; i < 3; i++) { const y = -0.28 - i * 0.42, w = 0.52 - i * 0.12; poly(shade('#2c5a34', -0.2 + i * 0.06), 0, y - 0.72, w, y, 0, y + 0.1); poly(shade('#2c5a34', 0.08 + i * 0.06), 0, y - 0.72, -w, y, 0, y + 0.1); } }
+  function wheat(t) { for (let i = 0; i < 7; i++) { const x = -0.36 + i * 0.12, s = Math.sin(t * 1.5 + i) * 0.03, y = (i % 2) * 0.12; limb('#b8923a', x, y, x + s, y - 0.45, 0.04); blob('#e2bd52', x + s, y - 0.52, 0.055, 0.12, 5); } }
+  function bush(col) { shadow(0.36); blob(shade(col, -0.1), 0.14, -0.2, 0.26, 0.22, 7); blob(col, -0.1, -0.26, 0.3, 0.26, 7, 0.3); eye(-0.15, -0.3, '#d8362a', 0.03); eye(0.05, -0.2, '#d8362a', 0.03); eye(0.2, -0.27, '#d8362a', 0.03); }
+  function fence() { for (const y of [-0.42, -0.22]) limb('#8a6a42', -0.5, y, 0.5, y, 0.08); for (const x of [-0.38, 0, 0.38]) limb('#a07c4e', x, 0, x, -0.56, 0.11, 0.09); }
+  function mushroom() { shadow(0.2); limb('#e6dcc4', 0, 0, 0, -0.2, 0.12); poly('#b8322a', -0.22, -0.18, -0.12, -0.36, 0.1, -0.38, 0.23, -0.18); eye(-0.05, -0.28, '#f6efd8', 0.03); eye(0.1, -0.25, '#f6efd8', 0.025); }
+  function rock(col) { shadow(0.36); blob(col, 0, -0.17, 0.33, 0.24, 6, 0.3); blob(shade(col, 0.05), 0.24, -0.08, 0.15, 0.12, 5); }
+  function grave(k) { shadow(0.3); poly('#5d5c68', -0.22, 0, -0.22, -0.5, -0.1, -0.64, 0.12, -0.64, 0.24, -0.5, 0.24, 0); poly('#83828e', -0.22, 0, -0.22, -0.5, -0.1, -0.64, 0.05, -0.64, 0.16, -0.48, 0.16, 0); poly('#4b4a55', -0.06, -0.52, 0, -0.52, 0, -0.2, -0.06, -0.2); poly('#4b4a55', -0.14, -0.43, 0.08, -0.43, 0.08, -0.37, -0.14, -0.37); }
+  function pillar(col) { shadow(0.36); limb(shade(col, -0.1), 0, 0.02, 0, -0.14, 0.62); limb(col, 0, -0.12, 0, -1.25, 0.4, 0.36); limb(shade(col, 0.05), 0, -1.22, 0, -1.4, 0.6); }
+  function candle(t) { shadow(0.16); limb('#e6dcc4', 0, 0, 0, -0.3, 0.11); flame(0, -0.3, 0.6, t); limb('#d5caae', 0.17, 0.05, 0.17, -0.14, 0.1); flame(0.17, -0.14, 0.5, t + 2); }
+  function flame(x, y, s, t) { const f = Math.sin(t * 9 + x * 20) * 0.04; poly('#ff7a1a', x - 0.13 * s, y, x + 0.13 * s, y, x + f, y - 0.5 * s); poly('#ffe14a', x - 0.07 * s, y, x + 0.07 * s, y, x + f * 0.6, y - 0.28 * s); }
+  function brazier(t) { shadow(0.26); limb('#2e2a36', 0, 0, 0, -0.5, 0.1); poly('#3e3948', -0.24, -0.66, 0.24, -0.66, 0.13, -0.46, -0.13, -0.46); flame(0, -0.64, 1.1, t); }
+  function banner(t) { shadow(0.2); limb('#6a4726', 0, 0, 0, -1.5, 0.08); const s = Math.sin(t * 2) * 0.03; poly('#8c1f2c', 0, -1.45, 0.48, -1.42, 0.46 + s, -0.75, 0.24 + s, -0.88, 0.02, -0.72); poly('#eab52a', 0.24, -1.3, 0.34, -1.14, 0.24, -0.98, 0.14, -1.14); }
+  function bones() { limb('#d8cfb0', -0.2, 0, 0.15, -0.1, 0.06); limb('#c4ba98', -0.12, -0.12, 0.2, 0.02, 0.06); blob('#e2dac0', 0.02, -0.14, 0.11, 0.1, 7); eye(0.0, -0.14, '#1a1420', 0.022); eye(0.07, -0.14, '#1a1420', 0.022); }
+  function spire() { shadow(0.4); poly('#33231f', 0, 0.06, 0.4, 0, 0.12, -1.15); poly('#6b514a', 0, 0.06, -0.36, 0, 0.12, -1.15); poly('#ff7a1a', 0.0, -0.1, 0.09, -0.4, 0.05, -0.62, 0.13, -0.38, 0.06, -0.05); }
+
+  function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
+  function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); }
+
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR };
+})();

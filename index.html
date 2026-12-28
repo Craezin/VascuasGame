@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project Vascuas</title>
+<meta name="claude:search" content="Project Vascuas, a small browser game. Click blue squares to walk a low-poly knight from fight to fight, slay monsters for gold, die, buy better gear and go further, until the dragon at square 100 falls. Top-down old-school fantasy RPG look with stone panels. A clicker-style roguelite adventure.">
+<meta name="description" content="Click the blue squares, slay monsters, spend their gold, and reach the dragon at square 100.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2b251d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%235d7d35'/%3E%3Crect x='3' y='3' width='10' height='10' fill='%232f7dff' stroke='%23bfe0ff' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header>
+    <div class="stat health"><canvas class="icon" data-icon="heart" width="24" height="24"></canvas><div id="hpbar"><i></i><b id="hp">100 / 100</b></div></div>
+    <div class="stat"><canvas class="icon" data-icon="coin" width="24" height="24"></canvas><b id="gold">0</b><span class="sr">gold</span></div>
+    <button id="sound" aria-pressed="true" aria-label="Sound"></button>
+    <div id="track" role="img" aria-label="Progress to square 100"></div>
+  </header>
+
+  <section id="stage">
+    <canvas id="world" tabindex="0" role="button" aria-label="Game map. Press Enter to walk to the blue square and fight."></canvas>
+    <div id="where"><b id="square">Square 1</b><span id="area">Farmland</span></div>
+    <div id="foe" hidden><b id="foename"></b><div id="foebar"><i></i><span id="foehp"></span></div></div>
+    <div id="hint" hidden>Click the blue square</div>
+    <div id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-labelledby="ptitle" tabindex="-1"></div></div>
+  </section>
+
+  <footer>
+    <div id="log" role="log" aria-live="off"></div>
+    <div id="gear"></div>
+  </footer>
+</main>
+<script src="balance.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
