@@ -81,7 +81,7 @@ function steps(a, b) {                              // walk diagonally first, th
 const areaAt = y => { let a = 0; for (let i = 1; i < 5; i++) if (y <= bounds[i]) a = i; return a; };
 
 // ---- State ----
-let mode = 'menu';                                  // menu, ready, walk, fight, fallen, won
+let mode = 'menu';                                  // menu, intro, ready, walk, fight, fallen, won
 let clock = 0, timer = 0, square = 1, health = 100, foe = null, turn = 0, path = [], pathAt = 0;
 const you = { x: 0, y: 0, face: 1, walk: 0, hit: 0, hurt: 0, fall: 0 };
 const cam = { x: 0, y: 0 };
@@ -144,8 +144,54 @@ function fallen() {
   save.run = null; store(); mode = 'fallen'; timer = 1.3; tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
 }
 
+// ---- Intro: plays once, before the very first run of a new save ----
+const LINES = [
+  ['Nick', 'Hey boss, could I get some time off?'],
+  ['Nick', 'I need to go save the world in Nickenor.'],
+  ['Boss', 'If you must.']];
+const NICK_STOP = -0.45, NICK_OUT = -4;
+let intro = null;                                   // line -1: Nick walks in. After the last line he walks out.
+function startIntro() {
+  closePanel(); mode = 'intro'; intro = { line: -1, wait: 0, t: 0, x: NICK_OUT, out: 0 };
+  $('app').classList.add('scene'); $('talk').hidden = false; say(); hud();
+}
+function say() {
+  const [who, text] = LINES[intro.line] || ['', ''];
+  $('speaker').textContent = who; $('line').textContent = text; $('next').hidden = !text; intro.t = 0;
+  canvas.focus({ preventScroll: true });             // so Enter moves the talk along, and holding it down does not
+  if (text) beep(who === 'Boss' ? 150 : 300, 0.09, 'triangle', 0.08, 0.8);
+}
+function nextLine() {
+  if (mode !== 'intro' || $('next').hidden) return;
+  intro.line++;
+  if (LINES[intro.line]?.[0] === 'Boss') { $('speaker').textContent = 'Boss'; $('line').textContent = '...'; $('next').hidden = true; intro.wait = 1.1; }   // the boss thinks it over
+  else say();
+}
+function endIntro() {
+  if (mode !== 'intro') return;
+  intro = null; $('talk').hidden = true; $('app').classList.remove('scene'); startRun();
+}
+function updateIntro(dt) {
+  intro.t += dt;
+  if (intro.wait > 0) { if ((intro.wait -= dt) <= 0) say(); }
+  else if (intro.line < 0) { intro.x = Math.min(NICK_STOP, intro.x + dt * 2.3); you.walk += dt * 12; if (intro.x === NICK_STOP) { intro.line = 0; say(); } }
+  else if (intro.line >= LINES.length) { intro.x -= dt * 2.3; you.walk += dt * 12; if ((intro.out += dt / 1.3) >= 1) endIntro(); }
+}
+function renderIntro() {
+  const s = Math.min(W / 4.7, H / 3.9), ox = Math.round(W / 2 - 0.4 * s), oy = Math.round(Math.min(H * 0.8, H / 2 + 1.6 * s));
+  const speaker = !intro.wait && LINES[intro.line]?.[0], arm = Math.min(0.2, intro.t * 0.8), walking = intro.line < 0 || intro.line >= LINES.length;
+  ctx.setTransform(s, 0, 0, s, ox, oy);
+  Art.office({ x0: -ox / s, x1: (W - ox) / s, y0: -oy / s, y1: (H - oy) / s, t: calm.matches ? 0 : clock, walk: you.walk, walking,
+    nickX: intro.x, nickFace: intro.line >= LINES.length ? -1 : 1, nickArm: speaker === 'Nick' ? arm : 0, bossArm: speaker === 'Boss' ? arm : 0 });
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  nameTag('Nick', Math.round(ox + intro.x * s), Math.round(oy - 1.5 * s)); nameTag('Boss', Math.round(ox + 1.5 * s), Math.round(oy - 1.5 * s));
+  const dark = intro.line < 0 ? 1 - intro.t / 0.5 : intro.out;
+  if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, dark)})`; ctx.fillRect(0, 0, W, H); }
+}
+
 function update(dt) {
   clock += dt;
+  if (mode === 'intro') return updateIntro(dt);
   if (mode !== 'menu') save.seconds += dt;
   for (const o of [you, foe]) if (o) { o.hit = Math.max(0, o.hit - dt * 4.5); o.hurt = Math.max(0, o.hurt - dt * 5); }
   shake = Math.max(0, shake - dt * 5);
@@ -211,6 +257,7 @@ function nameTag(text, x, y) {                      // gold with a hard black sh
 function render() {
   if (!stops || !W) return;
   Art.use(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (mode === 'intro') return renderIntro();
   const jolt = calm.matches ? 0 : Math.sin(clock * 90) * shake * 0.07, ox = Math.round(W / 2 - (cam.x + jolt) * tile), oy = Math.round(H / 2 - cam.y * tile);
   ctx.setTransform(tile, 0, 0, tile, ox, oy);
   const x0 = Math.floor(-ox / tile) - 1, x1 = Math.ceil((W - ox) / tile) + 1, y0 = Math.floor(-oy / tile) - 1, y1 = Math.ceil((H - oy) / tile) + 1;
@@ -293,7 +340,7 @@ function title() {
   openPanel(`<h1>Project Vascuas</h1>
     <p>Click a blue square to walk there and fight what waits beside it. Every kill pays gold, and every tenth square holds a boss.</p>
     <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon Elvargo at square 100 to win.</p>
-    <button class="do go" data-do="start">Begin the first run</button>`);
+    <button class="do go" data-do="start">Start Game</button>`);
 }
 function shop(fellAt, focusOn) {
   if (fellAt) shop.head = `You fell at square ${fellAt}`;
@@ -306,7 +353,7 @@ function shop(fellAt, focusOn) {
         <button class="do" data-do="buy" data-i="${i}" ${top || short > 0 ? 'disabled' : ''} aria-label="${top ? u.label + ' is at its highest level' : `Buy ${u.label} level ${l + 1} for ${cost} gold`}">${top ? 'Best' : cost.toLocaleString()}<small>${top ? `level ${max}` : short > 0 ? 'gold' : 'buy'}</small></button></li>`;
     }).join('')}</ul>
     <button class="do go" data-do="start">Start run ${save.runs + 1}</button>
-    <button class="quiet" data-do="reset">Erase progress and start over</button>`, focusOn);
+    <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, focusOn);
 }
 function victory() {
   const m = Math.max(1, Math.round(save.seconds / 60));
@@ -314,23 +361,44 @@ function victory() {
     <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
     <button class="do go" data-do="again">Play again from the start</button>`);
 }
-function wipe() { save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
+// The menu pauses the run. Restarting ends it the way dying does: gold and gear are kept.
+let held = null;                                    // what the game was doing when the menu opened
+function openMenu() {
+  if (!['ready', 'walk', 'fight'].includes(mode)) return;
+  const was = mode;
+  openPanel(`<h1>Menu</h1><p>Restarting ends this run at square ${square}. You keep all your gold and gear.</p>
+    <button class="do go" data-do="resume">Keep playing</button>
+    <button class="do wide" data-do="restart">Restart run</button>
+    <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, '[data-do=resume]');
+  held = was;
+}
+function resume() { mode = held; held = null; closePanel(); if (mode !== 'ready') $('hint').hidden = true; hud(); canvas.focus({ preventScroll: true }); }
+function restart() {
+  held = null; save.run = null; store(); log(`You end the run at square ${square}.`);
+  health = maxHealth(); shop.head = `Run ended at square ${square}`; shop();
+}
+function wipe() { held = null; save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
 function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); splats = []; dying = []; cam.x = 0; cam.y = -1; }
 
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const act = b.dataset.do;
-  if (act === 'start') startRun();
+  if (act === 'start') save.runs ? startRun() : startIntro();
+  if (act === 'resume') resume();
+  if (act === 'restart') restart();
   if (act === 'again') wipe();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);
     if (save.levels[i] >= B.MAX_LEVELS[i] || cost > save.gold) return;
     save.gold -= cost; save.levels[i]++; health = maxHealth(); store(); tune([660, 990], 0.06, 'triangle'); shop(0, `[data-i="${i}"]`);
   }
-  if (act === 'reset') { if (b.dataset.sure) wipe(); else { b.dataset.sure = 1; b.textContent = 'Press again to erase all gold and gear'; } }
+  if (act === 'reset') { if (!b.dataset.sure) { b.dataset.sure = performance.now(); b.textContent = 'Press again to erase all gold and gear'; } else if (performance.now() - b.dataset.sure > 500) wipe(); }   // a double tap is not a yes
 });
 
 // ---- Input ----
+$('next').addEventListener('click', nextLine);
+$('skip').addEventListener('click', endIntro);
+canvas.addEventListener('click', nextLine);
 canvas.addEventListener('pointerdown', e => {
   if (mode !== 'ready' || e.button > 0) return;
   const r = canvas.getBoundingClientRect(), s = stops[square];
@@ -338,9 +406,12 @@ canvas.addEventListener('pointerdown', e => {
   const sx = W / 2 + (s.x - cam.x) * tile, sy = H / 2 + (s.y - cam.y) * tile;
   if (Math.max(Math.abs(x - sx), Math.abs(y - sy)) <= tile * 0.72) clickSquare();
 });
-canvas.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); clickSquare(); } });
+canvas.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); mode === 'intro' ? nextLine() : clickSquare(); } });
 $('sound').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="on" d="M16 8h2v8h-2zM20 5h2v14h-2z"/><path class="off" d="M15 8l1.500-1.500 6 9L21 17z M21 6.500L22.500 8l-6 9L15 15.500z"/></svg>';
 $('music').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4h12v13h-5v-4h2V8h-6v12H4v-5h4z"/><path class="off" d="M3 4.500L4.500 3 21 19.500 19.500 21z" stroke="#4a4034" stroke-width="1.500"/></svg>';
+$('menu').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18v4H3zM3 10h18v4H3zM3 16h18v4H3z"/></svg>';
+$('menu').addEventListener('click', openMenu);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.repeat) held ? resume() : openMenu(); });
 const showSound = () => { for (const k of ['sound', 'music']) $(k).setAttribute('aria-pressed', save[k]); };
 $('sound').addEventListener('click', () => { save.sound = !save.sound; showSound(); store(); beep(660, 0.08, 'triangle'); });
 $('music').addEventListener('click', () => { save.music = !save.music; showSound(); store(); playMusic(); setMusic(); });
