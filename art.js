@@ -47,6 +47,9 @@ const Art = (() => {
   const WEAPONS = [['Wooden sword', '#c9a873'], ...TIERS.map(([name, col]) => [name + ' sword', col])];
   const ARMOUR = [['Linen shirt', '#cbbb94'], ...TIERS.map(([name, col]) => [name + ' armor', col])];
   const ELDER = TIERS.length, GILT = '#eab52a';    // Elder Runite shares Runite's color, so gold trim tells them apart
+  const LOOTED = ELDER + 1;                        // one better than anything for sale, and only ever looted
+  WEAPONS.push(['Excalibur', '#dff1ff']); ARMOUR.push(['Old God Armor', '#4b2a6e']);
+  const EYES = '#7dff6a';
 
   function sword(col, x, y, ang, len = 0.72, w = 0.13, glow, guard) {
     c.save(); c.translate(x, y); c.rotate(ang);
@@ -55,6 +58,18 @@ const Art = (() => {
     if (glow) { c.globalAlpha = 0.25; poly(col, -w * 1.3, -0.08, w * 1.3, -0.08, w, -len, 0, -len - 0.22, -w, -len); c.globalAlpha = 1; }
     poly(shade(col, 0.25), -w / 2, -0.1, 0, -0.1, 0, -len - 0.12, -w / 2, -len);
     poly(shade(col, -0.18), w / 2, -0.1, 0, -0.1, 0, -len - 0.12, w / 2, -len);
+    c.restore();
+  }
+
+  // Excalibur: a broad blade of pale light with a blue fuller, swept gold wings for a guard and a ruby pommel.
+  function excalibur(x, y, ang, len = 0.95, w = 0.19) {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    c.globalAlpha *= 0.3; poly('#8fd0ff', -w * 1.25, -0.08, w * 1.25, -0.08, w * 1.05, -len, 0, -len - 0.3, -w * 1.05, -len); c.globalAlpha /= 0.3;
+    limb('#27408c', 0, 0.14, 0, -0.04, 0.085); blob('#d8362a', 0, 0.17, 0.06, 0.06, 6);
+    poly('#ffffff', -w / 2, -0.1, 0, -0.1, 0, -len - 0.17, -w * 0.58, -len + 0.06); poly('#a9cdea', w / 2, -0.1, 0, -0.1, 0, -len - 0.17, w * 0.58, -len + 0.06);
+    poly('#2f7dff', -w * 0.13, -0.1, w * 0.13, -0.1, 0, -len * 0.82);
+    poly('#ffe27a', 0, -0.02, -0.12, -0.03, -0.27, -0.17, -0.12, -0.12, 0, -0.14); poly('#c98f1c', 0, -0.02, 0.12, -0.03, 0.27, -0.17, 0.12, -0.12, 0, -0.14);
+    blob('#5fc4ff', 0, -0.08, 0.045, 0.045, 6);
     c.restore();
   }
 
@@ -112,6 +127,7 @@ const Art = (() => {
     // weapon arm swings with the attack
     const swing = Math.sin(a.hit * Math.PI), hx = -0.26 - out + swing * (0.62 + out), hy = -0.6 - swing * 0.2;
     if (o.staff) { limb('#4c3560', hx, 0, hx + 0.02, -1.35, 0.07); blob(o.staff, hx + 0.02, -1.45, 0.12 + Math.sin(a.t * 5) * 0.015, undefined, 6); }
+    else if (o.excalibur) excalibur(hx, hy, -0.35 + swing * 1.9);
     else if (o.blade) sword(o.blade, hx, hy, -0.35 + swing * 1.9, o.len || 0.72, o.wide || 0.13, o.glow, o.guard);
     limb(o.bony ? skin : o.top, -0.2 - out / 2, -0.93, hx, hy, lw * 0.95, lw * 0.75);
     blob(o.bony ? skin : o.glove || skin, hx, hy, 0.07, 0.07, 6);
@@ -119,11 +135,28 @@ const Art = (() => {
   }
 
   function hero(weapon, armour, a) {
+    if (armour === LOOTED) return oldGod(weapon, a);
     const m = ARMOUR[armour][1], elder = armour === ELDER;
-    person({ top: m, legs: armour >= 2 ? shade(m, -0.25) : '#5a4a68', blade: WEAPONS[weapon][1], glow: weapon >= 7, guard: weapon === ELDER ? GILT : null,
+    person({ top: m, excalibur: weapon === LOOTED, legs: armour >= 2 ? shade(m, -0.25) : '#5a4a68', blade: WEAPONS[weapon][1], glow: weapon >= 7, guard: weapon === ELDER ? GILT : null,
       len: 0.66 + weapon * 0.028, wide: 0.11 + weapon * 0.0075, hair: armour < 3 ? '#6b3f1d' : null, helm: armour >= 3 ? m : null,
       shoulder: elder ? GILT : armour >= 1 ? shade(m, 0.12) : null, shield: armour >= 2 ? m : null, plume: elder ? GILT : armour >= 6 ? '#d8362a' : null,
       cape: elder ? '#3a2a5c' : armour === 7 ? '#2a2028' : armour >= 5 ? '#8c1f2c' : null, boots: armour >= 4 ? shade(m, -0.4) : null, glove: armour >= 4 ? shade(m, -0.2) : null }, a);
+  }
+
+  // Old God Armor: living violet plate with a staring eye, horns, and feelers that never sit still.
+  function oldGod(weapon, a) {
+    const m = ARMOUR[LOOTED][1], w = i => Math.sin(a.t * 3 + i * 1.9) * 0.07;
+    for (let i = 0; i < 4; i++) { const x = -0.34 - i * 0.09, y = -1.12 + i * 0.27; limb(i % 2 ? '#2f1a48' : '#3c2159', -0.1, -0.88 + i * 0.09, x, y + w(i), 0.13, 0.08); limb('#7a4fa8', x, y + w(i), x - 0.14, y - 0.1 + w(i + 1), 0.08, 0.015); }
+    person({ skin: '#241536', top: m, legs: '#2f1a48', blade: WEAPONS[weapon][1], excalibur: weapon === LOOTED, glow: weapon >= 7, guard: weapon === ELDER ? GILT : null, len: 0.66 + weapon * 0.028, wide: 0.11 + weapon * 0.0075,
+      helm: '#3c2159', visor: EYES, horn: '#d9cdb2', shoulder: '#7a4fa8', shield: m, cape: '#1a1026', boots: '#1f1230', glove: '#2f1a48' }, a);
+    const y = -0.78 - (a.moving ? Math.abs(Math.cos(a.walk)) * 0.05 : Math.sin(a.t * 2.4) * 0.012);
+    blob('#1a1026', 0.05, y, 0.13, 0.1, 8); blob(EYES, 0.05, y, 0.09, 0.06, 8); poly('#10220d', 0.03, y - 0.055, 0.07, y - 0.055, 0.07, y + 0.055, 0.03, y + 0.055);
+    eye(0.36, -0.62, EYES, 0.035);
+  }
+  // Vascuas after Elvargo has been past: soot, wide eyes and smoke.
+  function charred(a) {
+    person({ skin: '#2b2320', top: '#1d1917', legs: '#151211', boots: '#0d0b0a', hair: '#0d0b0a', eyes: '#ffffff' }, a);
+    for (let i = 0; i < 3; i++) { const q = (a.t * 0.6 + i / 3) % 1; c.globalAlpha = 0.45 * (1 - q); blob('#6a625c', -0.12 + i * 0.13 + Math.sin(a.t * 2 + i) * 0.05, -1.4 - q * 0.6, 0.05 + q * 0.09, undefined, 6); } c.globalAlpha = 1;
   }
 
   // Four-legged beasts. Rats, wolves and hounds share a frame with different proportions.
@@ -385,6 +418,23 @@ const Art = (() => {
     c.save(); c.translate(hx, hy); c.scale(u, u); hero(6, 6, { t, walk: 0, moving: false, hit: 0 }); c.restore();
   }
 
+  // ---- The victory card: sunrise over Nickenor, S pixels square, with the hero in their own gear. The bottom is left for the numbers. ----
+  function triumph(S, weapon, armour) {
+    const floor = S * 0.715;
+    ['#2c2257', '#4a2d6b', '#743a72', '#a34a6c', '#cf6458', '#ea8a4a', '#f7b451', '#ffd873'].forEach((col, i, all) => rect(col, 0, Math.floor(i * S * 0.62 / all.length), S, S));
+    glow(S / 2, S * 0.56, S * 0.5, '255,244,190', 0.75); blob('#fff3c0', S / 2, S * 0.56, S * 0.16, S * 0.16, 16);
+    ridge('#8a4a68', S, S * 0.66, S * 0.12, S * 0.12, 3, '#a85c6c'); ridge('#5a3a5c', S, S * 0.69, S * 0.06, S * 0.09, 40);
+    rect('#4f7a2c', 0, S * 0.665, S, S);
+    for (let i = 0; i < 170; i++) rect(i % 3 ? '#5d8c35' : '#426826', Math.floor(rnd(i + 0.6) * S), Math.floor(S * 0.67 + rnd(i + 0.1) * S * 0.16), 2, 1 + i % 2);
+    const at = (x, y, s, draw) => { c.save(); c.translate(x, y); c.scale(s, s); draw(); c.restore(); };
+    at(S * 0.09, S * 0.7, S * 0.12, () => DECOR[1](0.1, 0)); at(S * 0.93, S * 0.7, S * 0.13, () => DECOR[1](0.1, 0));
+    const e = S * 0.13; rect('#9fd0ff', S / 2 - e - 2, floor - e * 0.3 - 2, e * 2 + 4, e * 0.6 + 4); rect('#1f6bff', S / 2 - e, floor - e * 0.3, e * 2, e * 0.6);
+    at(S / 2, floor, S * 0.215, () => hero(weapon, armour, { t: 0, walk: 0, moving: false, hit: 0 }));
+    rect('#2b251d', 0, S * 0.83, S, S); rect('#7a6b56', 0, S * 0.83, S, 2);
+    for (const q of [1, 2]) rect('#4a4034', Math.round(S * q / 3), S * 0.85, 1, S * 0.13);
+    c.save(); c.translate(Math.round((S - LOGO.w) / 2), 0); logo(); c.restore();
+  }
+
   // ---- The intro: an office seen from the side. The floor is y = 0, and x0 to y1 is the part on screen. ----
   const NICK = { top: '#8fb4d8', legs: '#3c4256', boots: '#2a211c', tie: '#c0392b', hair: '#5a3a1e', glasses: '#111114', fat: 1 };
   const BOSS = { skin: '#d59a78', top: '#3b3f4d', legs: '#2c303c', jacket: 1, tie: '#7a1f2a', bald: '#b9b6ae' };
@@ -434,8 +484,57 @@ const Art = (() => {
     c.save(); c.translate(a.nickX, 0.16); c.scale(a.nickFace, 1); person(NICK, { t, walk: a.walk, moving: a.walking, hit: a.nickArm }); c.restore();
   }
 
-  function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
-  function chest(level) { const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); } }
+  // ---- Loot, as icons one unit across around (0,0) ----
+  function chicken() {
+    for (const [x, y, r, s] of [[-0.17, 0.02, -0.5, 1], [0.2, 0.0, 0.45, 0.95], [0.02, 0.1, 0.05, 1.1]]) {
+      c.save(); c.translate(x, y - 0.1); c.rotate(r); c.scale(s, s);
+      poly('#8f4f16', -0.13, 0.24, -0.17, -0.02, -0.12, -0.27, 0.03, -0.35, 0.15, -0.24, 0.16, 0.05, 0.11, 0.25);
+      poly('#e09a35', -0.1, 0.22, -0.14, -0.02, -0.09, -0.25, 0.03, -0.31, 0.06, 0, 0.02, 0.24); poly('#c4761f', 0.03, -0.31, 0.12, -0.22, 0.13, 0.05, 0.09, 0.22, 0.02, 0.24, 0.06, 0);
+      for (const [i, j] of [[-0.06, -0.16], [-0.08, 0.02], [0.0, -0.06], [-0.03, 0.12]]) eye(i, j, '#ffd27a', 0.022);
+      c.restore();
+    }
+    poly('#b3201b', -0.43, 0.14, 0.43, 0.14, 0.33, 0.44, -0.33, 0.44); poly('#d8433a', -0.43, 0.14, 0, 0.14, 0, 0.44, -0.33, 0.44);
+    for (const x of [-0.26, 0.0, 0.24]) poly('#f3ecd8', x - 0.05, 0.14, x + 0.05, 0.14, x + 0.04 - x * 0.2, 0.44, x - 0.04 - x * 0.2, 0.44);
+  }
+  function ring() {
+    c.lineWidth = 0.15; c.strokeStyle = '#8f6212'; c.beginPath(); c.ellipse(0, 0.14, 0.28, 0.27, 0, 0, 7); c.stroke();
+    c.lineWidth = 0.09; c.strokeStyle = '#ffd23c'; c.beginPath(); c.ellipse(-0.01, 0.13, 0.28, 0.27, 0, 0, 7); c.stroke();
+    c.lineWidth = 0.05; c.strokeStyle = '#fff3b0'; c.beginPath(); c.arc(-0.01, 0.13, 0.28, 2.6, 4); c.stroke();
+    poly('#b8871c', -0.17, -0.12, 0.17, -0.12, 0.1, -0.02, -0.1, -0.02);
+    poly('#7ff0a8', 0, -0.46, -0.2, -0.3, 0, -0.08); poly('#1fa35c', 0, -0.46, 0.2, -0.3, 0, -0.08); poly('#d5ffe4', 0, -0.46, -0.1, -0.31, 0.04, -0.29);
+  }
+  const LOOT = { chicken, ring, sword: () => excalibur(-0.27, 0.27, Math.PI / 4, 0.62, 0.17), armour: () => chest(LOOTED) };
+  // Excalibur or Old God Armor falling to pieces. q runs from 0 to 1, around the middle of the item on the hero.
+  function shatter(id, q) {
+    const cols = id === 'sword' ? ['#ffffff', '#a9cdea', '#5fc4ff', '#ffe27a', '#c98f1c'] : ['#7a4fa8', '#4b2a6e', '#2f1a48', EYES, '#d9cdb2'];
+    if (q < 0.18) { const r = 0.25 + q * 3; c.globalAlpha = 1 - q * 4; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; poly('#ffffff', Math.cos(a - 0.12) * 0.1, Math.sin(a - 0.12) * 0.1, Math.cos(a) * r, Math.sin(a) * r, Math.cos(a + 0.12) * 0.1, Math.sin(a + 0.12) * 0.1); } }
+    c.globalAlpha = Math.min(1, (1 - q) * 3);
+    for (let i = 0; i < 22; i++) {
+      const a = rnd(i + 0.4) * Math.PI * 2, v = 0.5 + rnd(i + 0.8) * 0.9, along = rnd(i + 0.2) - 0.5, s = 0.07 + rnd(i + 0.6) * 0.09;
+      const x = (id === 'sword' ? along * 0.55 : along * 0.4) + Math.cos(a) * v * q, y = (id === 'sword' ? -along * 0.8 : (rnd(i) - 0.5) * 0.7) + Math.sin(a) * v * q * 0.7 - q * 0.6 + q * q * 2.1;
+      c.save(); c.translate(x, Math.min(y, 0.75)); c.rotate(a + q * (i % 2 ? 9 : -9)); poly(cols[i % 5], -s, s * 0.6, s * 0.2, -s, s, s * 0.5); c.restore();
+    }
+    c.globalAlpha = 1;
+  }
 
-  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, sword, heart, chest, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
+  // Elvargo's shadow from straight above, flying right. One outline, so the shadow is one even shade.
+  function dragonShadow(flap, alpha) {
+    const w = 1 - flap * 0.16, half = [[2.05, 0.05], [1.95, 0.17], [1.62, 0.2], [1.42, 0.36], [1.45, 0.14], [0.95, 0.17], [0.72, 0.32], [0.95, 1.3 * w], [0.62, 2.35 * w], [0.2, 3.3 * w], [-0.12, 2.55 * w], [-0.62, 2.5 * w], [-0.4, 1.75 * w], [-0.85, 1.5 * w], [-0.42, 0.95 * w], [-0.62, 0.42], [-1.2, 0.17], [-2.1, 0.09 + flap * 0.03], [-2.45, 0.3], [-2.95, 0]];
+    c.globalAlpha = alpha; poly('#07050c', ...half.flat(), ...half.slice(0, -1).reverse().flatMap(([x, y]) => [x, -y])); c.globalAlpha = 1;
+  }
+  function scorch(x, y, k) { c.globalAlpha = 0.8 * k; poly('#1c1210', x - 0.36, y - 0.02, x - 0.1, y - 0.24, x + 0.3, y - 0.18, x + 0.38, y + 0.08, x + 0.05, y + 0.24, x - 0.28, y + 0.16); c.globalAlpha = 1; }
+  function inferno(x, y, s, t) {                    // one tongue of the fire carpet, standing on (x, y)
+    const f = Math.sin(t * 11 + x * 7 + y * 5) * 0.09, g = Math.sin(t * 17 + x * 3) * 0.05;
+    poly('#c62a12', x - 0.33 * s, y + 0.06, x + 0.33 * s, y + 0.06, x + 0.22 * s + f, y - 0.5 * s, x + f, y - (1.05 + g) * s, x - 0.2 * s + f * 0.5, y - 0.45 * s);
+    poly('#ff7a1a', x - 0.24 * s, y + 0.05, x + 0.24 * s, y + 0.05, x + f * 0.8, y - (0.76 + g) * s); poly('#ffe14a', x - 0.13 * s, y + 0.04, x + 0.13 * s, y + 0.04, x + f * 0.5, y - 0.4 * s);
+  }
+
+  function heart(col = '#d8362a') { poly(shade(col, 0.1), 0, 0.42, -0.45, -0.05, -0.42, -0.3, -0.22, -0.42, 0, -0.24); poly(shade(col, -0.18), 0, 0.42, 0.45, -0.05, 0.42, -0.3, 0.22, -0.42, 0, -0.24); poly(shade(col, 0.5), -0.33, -0.12, -0.31, -0.26, -0.2, -0.31, -0.22, -0.2); }
+  function chest(level) {
+    if (level === LOOTED) for (const k of [-1, 1]) { poly('#d9cdb2', k * 0.3, -0.3, k * 0.5, -0.5, k * 0.45, -0.2); limb('#7a4fa8', k * 0.24, 0.1, k * 0.42, 0.22, 0.12, 0.08); limb('#7a4fa8', k * 0.42, 0.22, k * 0.36, 0.42, 0.08, 0.02); }
+    const m = ARMOUR[level][1]; poly(shade(m, 0.12), 0, -0.36, -0.2, -0.42, -0.46, -0.28, -0.36, -0.05, -0.27, -0.1, -0.24, 0.42, 0, 0.42); poly(shade(m, -0.18), 0, -0.36, 0.2, -0.42, 0.46, -0.28, 0.36, -0.05, 0.27, -0.1, 0.24, 0.42, 0, 0.42); poly(shade(m, 0.35), -0.16, -0.18, -0.03, -0.14, -0.03, 0, -0.16, -0.05); if (level === ELDER) { poly(GILT, -0.24, 0.3, 0.24, 0.3, 0.24, 0.42, -0.24, 0.42); poly(GILT, -0.2, -0.42, 0, -0.36, 0.2, -0.42, 0, -0.24); }
+    if (level === LOOTED) { blob('#1a1026', 0, 0.06, 0.2, 0.15, 9); blob(EYES, 0, 0.06, 0.15, 0.1, 9); poly('#10220d', 0, -0.05, 0.035, 0.06, 0, 0.17, -0.035, 0.06); }
+  }
+
+  return { use: ctx => { c = ctx; }, shade, poly, blob, shadow, hero, office, logo, LOGO, night, triumph, sword, heart, chest, charred, LOOT, LOOTED, shatter, dragonShadow, scorch, inferno, AREAS, DECOR, WEAPONS, ARMOUR, ELDER, GILT };
 })();

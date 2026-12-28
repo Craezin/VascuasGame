@@ -19,6 +19,13 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 const [WEAPON, ARMOUR, VITALITY] = [0, 1, 2];
 const maxHealth = () => B.maxHealth(save.levels[VITALITY]);
 
+// ---- Loot: what this run has found. sword and armour count the squares they have left. ----
+let loot = {}, breaking = [];                       // breaking: looted gear that is falling to pieces
+const CRACK = 0.3, BREAK = 1.3;                     // seconds it stays on while cracking, and the whole animation
+const worn = () => [['sword', WEAPON], ['armour', ARMOUR]].map(([id, i]) => loot[id] ? B.LOOT_LEVEL : save.levels[i]);
+const seen = () => worn().map((l, i) => breaking.some(b => b.id === ['sword', 'armour'][i] && b.t < CRACK) ? B.LOOT_LEVEL : l);
+const lootName = id => B.LOOT.find(l => l.id === id).name;
+
 // ---- Sound: a few short synthesised blips ----
 let audio;
 function beep(freq, len, type = 'square', vol = 0.05, slide = 1, wait = 0) {
@@ -28,6 +35,28 @@ function beep(freq, len, type = 'square', vol = 0.05, slide = 1, wait = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
+// A rush of noise through a filter that sweeps from one pitch to another. crackle: how many snaps and pops to add.
+function noise(len, from, to, vol, crackle = 0, wait = 0) {
+  if (!save.sound || !audio) return;
+  const t = audio.currentTime + wait, rate = audio.sampleRate, n = Math.floor(rate * len), buffer = audio.createBuffer(1, n, rate), d = buffer.getChannelData(0);
+  let low = 0; for (let i = 0; i < n; i++) { low = low * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = low * 5; }
+  for (let k = 0; k < crackle; k++) { const at = Math.floor(Math.random() * n), loud = 0.4 + Math.random() * 0.6, long = rate * (0.002 + Math.random() * 0.008); for (let i = 0; i < long && at + i < n; i++) d[at + i] += (Math.random() * 2 - 1) * loud * (1 - i / long); }
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = buffer; f.type = 'lowpass';
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len * 0.5);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.15, len * 0.2)); g.gain.setValueAtTime(vol, t + len * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f).connect(g).connect(audio.destination); s.start(t);
+}
+const roar = () => { noise(1.5, 300, 1400, 0.4); beep(95, 1.3, 'sawtooth', 0.12, 0.45); beep(143, 1.2, 'sawtooth', 0.08, 0.4, 0.05); beep(61, 1.4, 'square', 0.06, 0.6); };
+const burn = () => { noise(3.6, 900, 3800, 0.28, 170); beep(70, 1, 'sawtooth', 0.06, 0.5); };
+const smash = () => { [2100, 1630, 2740, 1240].forEach((f, i) => beep(f, 0.12, 'triangle', 0.05, 0.6, i * 0.045)); noise(0.35, 5000, 900, 0.2, 14); };
+const munch = () => [0, 0.2, 0.42, 0.62].forEach((at, i) => { noise(0.13, 2600 - i * 350, 700, 0.24, 34, 0.32 + at); beep(150 - i * 12, 0.07, 'triangle', 0.09, 0.6, 0.36 + at); });   // four crunchy bites, softer each time
+// Rare loot: a quick run up the bells, a held chord, then a few twinkles fading away.
+const sparkle = () => {
+  const bell = (f, len, vol, wait) => { beep(f, len, 'sine', vol, 1, wait); beep(f * 2.01, len * 0.5, 'sine', vol * 0.4, 1, wait); };
+  [784, 1047, 1319, 1568, 2093, 2637].forEach((f, i) => bell(f, 0.5, 0.07, i * 0.055));
+  [1047, 1568, 2093].forEach(f => bell(f, 1.3, 0.045, 0.36));
+  [3136, 4186, 2637, 3520, 5274, 4186].forEach((f, i) => bell(f, 0.3, 0.035 - i * 0.004, 0.46 + i * 0.13));
+};
 const tune = (notes, gap, type) => notes.forEach((f, i) => beep(f, gap * 1.8, type, 0.05, 1, i * gap));
 const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); playMusic(); } catch { /* no sound */ } };
 for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, wakeAudio);   // iPhones only allow sound from some of these
@@ -81,18 +110,19 @@ function steps(a, b) {                              // walk diagonally first, th
 const areaAt = y => { let a = 0; for (let i = 1; i < 5; i++) if (y <= bounds[i]) a = i; return a; };
 
 // ---- State ----
-let mode = 'menu';                                  // menu, intro, ready, walk, fight, fallen, won
+let mode = 'menu';                                  // menu, intro, ready, walk, fight, flyover, fallen, won
 let clock = 0, timer = 0, square = 1, health = 100, foe = null, turn = 0, path = [], pathAt = 0;
 const you = { x: 0, y: 0, face: 1, walk: 0, hit: 0, hurt: 0, fall: 0 };
 const cam = { x: 0, y: 0 };
-let splats = [], dying = [], clicks = [], shake = 0;
+let splats = [], dying = [], clicks = [], shake = 0, finds = [], fly = null;   // finds: loot floating up. fly: Elvargo passing over
+const settle = () => { splats = []; dying = []; clicks = []; finds = []; breaking = []; fly = null; };
 
 function startRun(resume) {
-  if (!resume) { save.runs++; save.run = { seed: Math.floor(Math.random() * 1e9), square: 1, health: maxHealth() }; log(`Run ${save.runs} begins. You feel ready.`); }
+  if (!resume) { save.runs++; save.run = { seed: Math.floor(Math.random() * 1e9), square: 1, health: maxHealth(), loot: {} }; log(`Run ${save.runs} begins. You feel ready.`); }
   buildWorld(save.run.seed);
-  square = save.run.square; health = save.run.health;
+  square = save.run.square; health = save.run.health; loot = save.run.loot ??= {};   // a run saved before there was loot has none
   Object.assign(you, { x: stops[square - 1].x, y: stops[square - 1].y, face: 1, hit: 0, hurt: 0, fall: 0 });
-  splats = []; dying = []; clicks = [];
+  settle(); gear();
   readySquare(); cam.x = focus().x; cam.y = focus().y;
   store(); closePanel(); canvas.focus({ preventScroll: true });
 }
@@ -111,12 +141,12 @@ const splat = (o, n) => splats.push({ x: o.x + (Math.random() - 0.5) * 0.3, y: o
 
 function blow() {
   if (turn === 0) {
-    const n = Math.min(foe.health, B.roll(B.maxHit(save.levels[WEAPON])));
+    const n = Math.min(foe.health, B.roll(B.maxHit(worn()[0])));
     foe.health -= n; you.hit = 1; foe.hurt = n ? 1 : 0; splat(foe, n);
     n ? beep(190, 0.09, 'square', 0.05, 0.5) : beep(900, 0.05, 'triangle', 0.04);
     if (foe.health <= 0) return slay();
   } else {
-    const n = Math.min(health, B.rollAgainstArmour(foe.maxHit, save.levels[ARMOUR]));
+    const n = Math.min(health, B.rollAgainstArmour(foe.maxHit, worn()[1]));
     health -= n; foe.hit = 1; you.hurt = n ? 1 : 0; splat(you, n);
     if (n && foe.boss) shake = 1;
     n ? beep(120, 0.1, 'sawtooth', 0.05, 0.6) : beep(1100, 0.04, 'triangle', 0.03);
@@ -127,17 +157,51 @@ function blow() {
   turn = 1 - turn; timer = 0.22; hud();
 }
 function slay() {
-  save.gold += foe.gold; save.kills++; save.best = Math.max(save.best, square);
-  dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold: foe.gold, t: 0 });
-  log(`You slay ${foe.look.the}.`, foe.boss ? 'good' : '', `+${foe.gold.toLocaleString()} gold`);
+  const gold = foe.gold * (loot.ring ? B.RING : 1);
+  save.gold += gold; save.kills++; save.best = Math.max(save.best, square);
+  dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold, t: 0 });
+  log(`You slay ${foe.look.the}.`, foe.boss ? 'good' : '', `+${gold.toLocaleString()} gold`);
   if (square === B.WIN_SQUARE) {
-    save.won = true; save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
+    save.won = true; save.wore = worn(); save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
     return tune([392, 523, 659, 784, 1047, 1319], 0.14, 'triangle');
   }
   foe.boss ? tune([523, 659, 784, 1047], 0.09, 'triangle') : tune([880, 1320], 0.05, 'triangle');
+  takeLoot();
   square++; Object.assign(save.run, { square, health }); store();
   if (square % 20 === 1) log(`You enter: ${Art.AREAS[(square - 1) / 20].name}`, 'good');
   readySquare();
+}
+function takeLoot() {
+  const found = B.rollLoot(loot), spent = ['sword', 'armour'].filter(id => loot[id] && --loot[id] === 0);
+  found.forEach(({ id, name }, i) => {
+    const heal = id === 'chicken' ? Math.min(maxHealth() - health, Math.round(maxHealth() * B.CHICKEN)) : undefined;
+    if (id === 'chicken') { health += heal; munch(); }
+    else loot[id] = id === 'ring' ? true : B.LOOT_SQUARES;
+    finds.push({ id, heal, t: -i * 0.35, side: found.length > 1 ? i - (found.length - 1) / 2 : 0 });
+    log(`You looted ${name}!`, '', '', name);
+  });
+  if (found.some(l => l.id !== 'chicken')) sparkle(); else if (found.length) tune([660, 880, 1109, 1319, 1760], 0.07, 'triangle');
+  for (const id of spent) { breaking.push({ id, t: 0 }); log(`Your ${lootName(id)} broke!`, '', '', lootName(id)); }
+  if (spent.length) smash();
+  if (found.length || spent.length) gear(spent);
+}
+
+// ---- Elvargo flies over: a roar, his shadow, then a carpet of fire. The run is over from the first moment, so reloading is no escape. ----
+const PASS = 1.1, CROSS = 1.9, BURNT = 3.2;         // when the shadow comes, how long it takes to cross, and how long the fire burns before the panel
+function flyover() {
+  mode = 'flyover'; fly = { t: 0, y: you.y, x: you.x, hit: 0 }; save.run = null; store(); roar(); hud();
+}
+const flyWide = () => W / tile / 2 + 4;             // from the player to a spot well off screen
+const shadowAt = t => (t - PASS) / CROSS * 2 - 1;   // -1 to 1 across the screen
+const flameAge = x => fly.t - (PASS + CROSS * 0.5) - (calm.matches ? 0 : (x - fly.x) / flyWide() * CROSS / 2) - 0.25;   // the fire runs along just behind him
+function updateFlyover() {
+  if (fly.t < 1 || (fly.t > PASS && fly.t < PASS + CROSS)) shake = Math.max(shake, 0.7);
+  if (!fly.lit && fly.t > PASS + CROSS * 0.2) { fly.lit = true; burn(); }
+  if (!fly.hit && flameAge(you.x) > 0.1) {
+    fly.hit = fly.t; splat(you, health); health = 0; you.hurt = 1;
+    dying.push({ ...foe, t: 0 }); foe = null; log(`Elvargo burns you to a crisp at square ${square}.`, 'bad'); tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
+  }
+  if (fly.hit) { you.fall = Math.max(0, Math.min(1, (fly.t - fly.hit - 1.5) * 2.5)); if (fly.t - fly.hit > BURNT) burnt(); }
 }
 function fallen() {
   log(`${foe.look.the[0].toUpperCase() + foe.look.the.slice(1)} strikes you down at square ${square}.`, 'bad');
@@ -195,20 +259,21 @@ function renderIntro() {
 }
 
 function update(dt) {
-  clock += dt;
+  clock += dt; if (fly) fly.t += dt;
   if (mode === 'intro') return updateIntro(dt);
   if (mode !== 'menu') save.seconds += dt;
   for (const o of [you, foe]) if (o) { o.hit = Math.max(0, o.hit - dt * 4.5); o.hurt = Math.max(0, o.hurt - dt * 5); }
   shake = Math.max(0, shake - dt * 5);
-  for (const list of [splats, dying, clicks]) { for (const s of list) s.t += dt; }
-  splats = splats.filter(s => s.t < 0.9); dying = dying.filter(s => s.t < 0.5); clicks = clicks.filter(s => s.t < 0.35);
+  for (const list of [splats, dying, clicks, finds, breaking]) { for (const s of list) s.t += dt; }
+  splats = splats.filter(s => s.t < 0.9); dying = dying.filter(s => s.t < 0.5); clicks = clicks.filter(s => s.t < 0.35); finds = finds.filter(s => s.t < 1.8); breaking = breaking.filter(s => s.t < BREAK);
   if (mode === 'walk') {
     pathAt += dt * 8.5; you.walk += dt * 17;
     const i = Math.min(Math.floor(pathAt), path.length - 1), a = path[i], b = path[Math.min(i + 1, path.length - 1)], f = Math.min(1, pathAt - i);
     you.x = a.x + (b.x - a.x) * f; you.y = a.y + (b.y - a.y) * f;
     if (b.x !== a.x) you.face = Math.sign(b.x - a.x);
-    if (i === path.length - 1) { you.x = a.x; you.y = a.y; you.face = stops[square].side; mode = 'fight'; turn = 0; timer = 0.1; hud(); }
+    if (i === path.length - 1) { you.x = a.x; you.y = a.y; you.face = stops[square].side; if (B.fliesOver(square)) flyover(); else { mode = 'fight'; turn = 0; timer = 0.1; hud(); } }
   } else if (mode === 'fight') { if ((timer -= dt) <= 0) blow(); }
+  else if (mode === 'flyover') updateFlyover();
   else if (mode === 'fallen') { you.fall = Math.min(1, you.fall + dt * 2.5); if ((timer -= dt) <= 0) shop(square); }
   else if (mode === 'won') { if ((timer -= dt) <= 0) victory(); }
   const f = focus(), k = 1 - Math.exp(-dt * 5);
@@ -255,10 +320,20 @@ function sprite(o, draw) {
   ctx.translate(-o.face * flinch, 0); ctx.scale(o.face * (o.look ? o.look.size : 1), o.look ? o.look.size : 1);
   draw({ t: calm.matches ? 0 : clock + o.x, walk: you.walk, moving: o === you && mode === 'walk', hit: o.hit }); ctx.restore();
 }
-function nameTag(text, x, y) {                      // gold with a hard black shadow
+function carpet(things, x0, x1) {                   // the fire burns down to scorched ground while the panel is up
+  const ground = [];
+  for (let i = Math.floor(x0 / 0.5); i <= Math.ceil(x1 / 0.5); i++) for (let r = -3; r <= 3; r++) {
+    const x = i * 0.5 + (r & 1) * 0.25, y = fly.y + 0.24 + r * 0.42, h = hash(i, r, 31), age = flameAge(x) - h * 0.2; if (age <= 0) continue;
+    const near = r > 0 && Math.abs(x - fly.x) < 0.8 ? 0.45 : 1;        // low flames in front of Vascuas, so he can be seen burning
+    const s = near * Math.min(1, age * 5) * (0.7 + h * 0.5) * (Math.abs(r) === 3 ? 0.6 : 1) * Math.max(h < 0.3 ? 0.35 : 0, 1 - Math.max(0, age - 1.8) * 0.5);
+    ground.push([x, y, Math.min(1, age * 3)]); if (s > 0.02) things.push([y, () => Art.inferno(x, y, s, calm.matches ? 0 : clock)]);
+  }
+  things.push([-1e9, () => ground.forEach(g => Art.scorch(...g))]);
+}
+function nameTag(text, x, y, col = '#ffd23c') {     // gold with a hard black shadow
   ctx.font = `${Math.round(tile * 0.52)}px Jersey, Verdana`;
   ctx.fillStyle = '#000'; for (const [i, j] of [[1, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) ctx.fillText(text, x + i, y + j);
-  ctx.fillStyle = '#ffd23c'; ctx.fillText(text, x, y);
+  ctx.fillStyle = col; ctx.fillText(text, x, y);
 }
 function renderTitle() {
   const el = $('night'), w = el.clientWidth, h = el.clientHeight, dot = Math.max(2, Math.round(Math.min(w, h) / 190)), cw = Math.ceil(w / dot), ch = Math.ceil(h / dot);
@@ -284,14 +359,28 @@ function render() {
   }
   for (const d of dying) things.push([d.y, () => sprite({ ...d, fade: Math.min(1, d.t / 0.5), hurt: 0 }, d.look.draw)]);
   if (foe) things.push([foe.y, () => sprite(foe, foe.look.draw)]);
-  things.push([you.y + 0.01, () => sprite(you, a => Art.hero(save.levels[WEAPON], save.levels[ARMOUR], a))]);
+  things.push([you.y + 0.01, () => sprite(you, a => fly && fly.hit && fly.t - fly.hit > 0.35 ? Art.charred(a) : Art.hero(...seen(), a))]);
+  if (fly) carpet(things, x0, x1);
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   ctx.globalAlpha = 1;
   for (const k of clicks) { const r = 0.28 * (1 - k.t / 0.35) + 0.06; ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(k.x - r, k.y - r); ctx.lineTo(k.x + r, k.y + r); ctx.moveTo(k.x + r, k.y - r); ctx.lineTo(k.x - r, k.y + r); ctx.stroke(); }
+  const at = (x, y, s, draw) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); draw(); ctx.restore(); };
+  for (const b of breaking) if (b.t >= CRACK) at(you.x + you.face * (b.id === 'sword' ? 0.1 : 0), you.y - (b.id === 'sword' ? 0.85 : 0.5), 1, () => Art.shatter(b.id, (b.t - CRACK) / (BREAK - CRACK)));
+    else if (Math.sin(b.t * 60) > 0 && !calm.matches) at(you.x, you.y - 0.6, 1, () => { ctx.globalAlpha = 0.5; Art.blob('#ffffff', 0, 0, 0.45, 0.6, 9); });
+  for (const f of finds) if (f.t > 0) at(you.x + f.side * 1.1, you.y - 2 - (f.heal === undefined ? 0 : 0.55) - (calm.matches ? 0.3 : Math.min(0.5, f.t)), Math.min(1, f.t * 6) * 0.95, () => { ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3); Art.LOOT[f.id](); });
+  if (fly && fly.t > PASS && fly.t < PASS + CROSS) {
+    const q = shadowAt(fly.t), s = Math.min(1.25, W / tile / 7);
+    at(fly.x + (calm.matches ? 0 : q * flyWide()), fly.y - 0.3, s, () => Art.dragonShadow(calm.matches ? 0 : Math.sin(clock * 7), 0.62 * (calm.matches ? Math.sin((q + 1) * Math.PI / 2) : 1)));
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = Art.AREAS[areaAt(Math.round(cam.y))].tint; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   nameTag('Vascuas', Math.round(ox + you.x * tile), Math.round(oy + (you.y - 1.5) * tile));
+  for (const f of finds) if (f.t > 0 && f.heal !== undefined) {
+    ctx.globalAlpha = Math.min(1, (1.8 - f.t) * 3);
+    nameTag('+' + f.heal, Math.round(ox + (you.x + f.side * 1.1) * tile), Math.round(oy + (you.y - 1.65 - (calm.matches ? 0.3 : Math.min(0.5, f.t))) * tile), '#5cf04a');
+  }
+  ctx.globalAlpha = 1;
   for (const s of splats) {
     const x = Math.round(ox + s.x * tile), rise = calm.matches ? 0 : s.t * (s.gold ? 0.9 : 0.35), y = Math.round(oy + (s.y - rise) * tile);
     ctx.globalAlpha = Math.min(1, (0.9 - s.t) * 4);
@@ -318,8 +407,9 @@ function hud() {
     const b = (save.best - i * 10) / 10; el.style.setProperty('--best', b > 0 && b < 1 ? b : -1);
   });
 }
-function log(text, kind = '', gold = '') {
+function log(text, kind = '', gold = '', item = '') {
   const box = $('log'), p = document.createElement('p'); p.textContent = text; p.className = kind; box.append(p);
+  if (item) { const [before, after] = text.split(item), name = document.createElement('span'); name.className = 'item'; name.textContent = item; p.replaceChildren(before, name, after); }
   if (gold) { const g = document.createElement('span'); g.textContent = gold; p.append(' ', g); }
   trimLog();
 }
@@ -331,19 +421,22 @@ function icon(el, kind, level = 0) {
   const g = el.getContext('2d'), s = el.width; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s, s); g.translate(s / 2, s / 2); g.scale(s, s); Art.use(g);
   if (kind === 'heart') Art.heart();
   if (kind === 'coin') { Art.blob('#b8871c', 0.03, 0.04, 0.4, 0.4, 10); Art.blob('#ffd23c', -0.02, -0.02, 0.36, 0.36, 10); Art.poly('#b8871c', -0.02, -0.2, 0.12, -0.02, -0.02, 0.16, -0.16, -0.02); }
+  if (Art.LOOT[kind]) Art.LOOT[kind]();
   if (kind === 'weapon') Art.sword(Art.WEAPONS[level][1], -0.27, 0.27, Math.PI / 4, 0.68, 0.17, level >= 7, level === Art.ELDER ? Art.GILT : null);
-  if (kind === 'armour') Art.chest(level);
+  if (kind === 'chest') Art.chest(level);
 }
-function gear() {
-  $('gear').innerHTML = ['weapon', 'armour', 'heart'].map((k, i) => `<div role="img" aria-label="${UPGRADES[i].label} level ${save.levels[i]}"><canvas width="32" height="32"></canvas>${save.levels[i]}</div>`).join('');
-  [...$('gear').querySelectorAll('canvas')].forEach((el, i) => icon(el, ['weapon', 'armour', 'heart'][i], save.levels[i]));
+function gear(broke = []) {
+  const levels = [...worn(), save.levels[VITALITY]], kinds = [loot.sword ? 'sword' : 'weapon', loot.armour ? 'armour' : 'chest', 'heart'];
+  $('gear').innerHTML = levels.map((l, i) => `<div role="img" class="${broke.includes(['sword', 'armour'][i]) ? 'broke' : ''}" aria-label="${l === B.LOOT_LEVEL && i < 2 ? UPGRADES[i].name(l) : `${UPGRADES[i].label} level ${l}`}"><canvas width="32" height="32"></canvas>${l}</div>`).join('')
+    + (loot.ring ? '<div id="ring" role="img" aria-label="Ring of Wealth: double gold"><canvas width="32" height="32"></canvas></div>' : '');
+  [...$('gear').querySelectorAll('canvas')].forEach((el, i) => icon(el, [...kinds, 'ring'][i], levels[i]));
 }
 
 // ---- Panels: title, upgrades, victory ----
 const pct = l => Math.round(B.block(l) * 100) + '%';
 const UPGRADES = [
   { label: 'Weapon', icon: 'weapon', name: l => Art.WEAPONS[l][0], now: l => `Hits up to ${B.maxHit(l)}`, next: l => B.maxHit(l) },
-  { label: 'Armor', icon: 'armour', name: l => Art.ARMOUR[l][0], now: l => `Blocks ${pct(l)}`, next: pct },
+  { label: 'Armor', icon: 'chest', name: l => Art.ARMOUR[l][0], now: l => `Blocks ${pct(l)}`, next: pct },
   { label: 'Vitality', icon: 'heart', name: () => 'Vitality', now: l => `${B.maxHealth(l)} health`, next: l => B.maxHealth(l) }];
 
 function openPanel(html, focusOn) {
@@ -367,7 +460,14 @@ function welcome() {
     <p>The world is depending on you!</p>
     <button class="do go" data-do="begin">Begin your adventure</button>`);
 }
+function burnt() {
+  const at = square; loot = {};
+  openPanel(`<h1>Oh No! Elvargo burnt you! You are Dead!</h1><p>You keep all your gold and gear.</p>
+    <button class="do go" data-do="burnt">Restart</button>`);
+  burnt.at = at;
+}
 function shop(fellAt, focusOn) {
+  loot = {};                                        // the run is over, and what it found goes with it
   if (fellAt) shop.head = `You fell at square ${fellAt}`;
   openPanel(`${purse()}<h1>${shop.head || 'Ready your gear'}</h1><p>Best so far: ${save.best} ${save.best === 1 ? 'square' : 'squares'} cleared.</p>
     <ul>${UPGRADES.map((u, i) => {
@@ -380,11 +480,59 @@ function shop(fellAt, focusOn) {
     <button class="do go" data-do="start">Start run ${save.runs + 1}</button>
     <button class="quiet" data-do="reset">Clear all progress and start from 0</button>`, focusOn);
 }
+const wore = () => save.wore || save.levels;       // the gear that won, for the card. Older wins only know what was bought.
 function victory() {
-  const m = Math.max(1, Math.round(save.seconds / 60));
+  loot = {};
   openPanel(`<h1>Elvargo is slain!</h1><p>You clicked the blue squares really well! The land of Nickenor is safe!</p>
-    <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
-    <button class="do go" data-do="again">Play again from the start</button>`);
+    <img id="card" width="1080" height="1080" alt="Victory card: ${playTime()}, ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}, ${save.kills} monsters slain, ${UPGRADES[0].name(wore()[0])}, ${UPGRADES[1].name(wore()[1])}">
+    <div class="pair"><button class="do" data-do="copy" disabled>Copy</button><button class="do" data-do="save" disabled>Save</button></div>
+    <p id="cardnote" role="status"></p>
+    <button class="quiet" data-do="again">Play again from the start</button>`);
+  makeCard();
+}
+
+// ---- The victory card: a picture of the win to copy or save. It is drawn before the buttons work, because
+// iPhones only allow copying and sharing straight after a tap, with no wait in between. ----
+const CARD = 270, CARD_SCALE = 4;                   // drawn small and scaled up, like the game; the words are drawn at full size
+let card = null, claudeSave = null;                 // claudeSave: how a copy of the game published on claude.ai saves files
+function playTime() {
+  const s = Math.floor(save.seconds), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0');
+  return h ? `${h}h ${two(m)}m` : `${m}m ${two(s % 60)}s`;
+}
+async function makeCard() {
+  card = null;
+  window.claude?.use?.('downloads').then(d => { claudeSave = d; }).catch(() => {});
+  try { await document.fonts.load('40px Jersey'); } catch { /* the fallback font will do */ }
+  const small = document.createElement('canvas'), big = document.createElement('canvas');
+  small.width = small.height = CARD; big.width = big.height = CARD * CARD_SCALE;
+  Art.use(small.getContext('2d')); Art.triumph(CARD, wore()[0], wore()[1]);
+  const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.scale(CARD_SCALE, CARD_SCALE); g.drawImage(small, 0, 0);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const write = (text, x, y, size, col) => { g.font = `${size}px Jersey, Verdana`; g.fillStyle = '#000'; g.fillText(text, x + 1, y + 1); g.fillStyle = col; g.fillText(text, x, y); };
+  write('Elvargo is slain!', CARD / 2, 91, 20, '#fff6d2');
+  write(`${UPGRADES[0].name(wore()[0])}  +  ${UPGRADES[1].name(wore()[1])}`, CARD / 2, 218, 13, '#fff6d2');
+  [[playTime(), 'time played'], [save.runs.toLocaleString(), save.runs === 1 ? 'run' : 'runs'], [save.kills.toLocaleString(), 'monsters slain']]
+    .forEach(([value, label], i) => { const x = CARD * (i * 2 + 1) / 6; write(value, x, 246, 25, '#ffd23c'); write(label, x, 260, 13, '#f3e6c4'); });
+  const blob = await new Promise(done => big.toBlob(done, 'image/png')), img = $('card');
+  if (!blob || !img) return;                         // the player has already moved on
+  card = new File([blob], 'project-vascuas-victory.png', { type: 'image/png' });
+  img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob);
+  $('panel').querySelectorAll('.pair button').forEach(b => { b.disabled = false; });
+}
+const cardNote = text => { if ($('cardnote')) $('cardnote').textContent = text; };
+async function copyCard() {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': card })]); cardNote('Copied! Paste it anywhere.'); }
+  catch { cardNote('Copying is blocked here. Press and hold the card, or right-click it, to copy it.'); }
+}
+async function saveCard() {
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  try {
+    if (claudeSave) { await claudeSave.save({ filename: card.name, data: card }); return cardNote('Saved!'); }
+    // On an iPhone or iPad a download lands in Files. The share sheet has "Save Image", which puts it in Photos.
+    if (apple && navigator.canShare?.({ files: [card] })) { cardNote('Choose "Save Image" to add it to your photos.'); await navigator.share({ files: [card] }); return cardNote(''); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(card); a.download = card.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000); cardNote('Saved to your downloads.');
+  } catch (e) { cardNote(e?.name === 'AbortError' ? '' : 'Not saved. You can also press and hold the card, or right-click it, to save it.'); }
 }
 // The menu pauses the run. Restarting ends it the way dying does: gold and gear are kept.
 let held = null;                                    // what the game was doing when the menu opened
@@ -403,7 +551,7 @@ function restart() {
   health = maxHealth(); shop.head = `Run ended at square ${square}`; shop();
 }
 function wipe() { held = null; save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
-function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); splats = []; dying = []; cam.x = 0; cam.y = -1; }
+function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); loot = {}; settle(); cam.x = 0; cam.y = -1; }
 
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -411,8 +559,11 @@ $('panel').addEventListener('click', e => {
   if (act === 'start') save.runs ? startRun() : startIntro();
   if (act === 'resume') resume();
   if (act === 'restart') restart();
+  if (act === 'burnt') shop(burnt.at);
   if (act === 'begin') startRun();
   if (act === 'again') wipe();
+  if (act === 'copy') copyCard();
+  if (act === 'save') saveCard();
   if (act === 'buy') {
     const i = +b.dataset.i, cost = B.price(save.levels[i], i);
     if (save.levels[i] >= B.MAX_LEVELS[i] || cost > save.gold) return;
