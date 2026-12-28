@@ -2,13 +2,14 @@
 // tools/simulate.js plays thousands of games with these same rules.
 const Balance = {
   WIN_SQUARE: 100,
-  MAX_LEVEL: 10,
+  MAX_LEVELS: [8, 8, 10],                          // weapon, armour, vitality
 
   // What each upgrade level gives you.
-  maxHit: level => Math.round(10 * 1.42 ** level),
-  block: level => 1 - 0.87 ** level,               // share of damage armour stops
+  maxHit: level => Math.round(10 * 1.55 ** level),
+  block: level => 1 - 0.84 ** level,               // share of damage armour stops
   maxHealth: level => Math.round(100 * 1.2 ** level),
-  price: level => 25 * 2 ** level,                 // cost to go from this level to the next
+  // Cost to go from this level to the next. Every upgrade starts at 25 and its last level costs 12,800.
+  price: (level, upgrade) => Math.round(25 * 512 ** (level / (Balance.MAX_LEVELS[upgrade] - 1)) / 5) * 5,
 
   isBoss: square => square % 10 === 0,
 

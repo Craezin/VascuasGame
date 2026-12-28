@@ -7,9 +7,14 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const KEY = 'vascuas-save-v1';
 
 // ---- Save game: kept in this browser only ----
-const fresh = () => ({ gold: 0, levels: [0, 0, 0], best: 0, runs: 0, kills: 0, seconds: 0, won: false, sound: true, run: null });
+const fresh = () => ({ gold: 0, levels: [0, 0, 0], best: 0, runs: 0, kills: 0, seconds: 0, won: false, sound: true, music: true, run: null, tiers: 8 });
 let save = fresh();
-try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* play on without a save */ }
+try {
+  const old = JSON.parse(localStorage.getItem(KEY) || '{}');
+  // Weapon and armour used to have 10 levels. Move an older save to the nearest metal that is no weaker.
+  if (old.levels && !old.tiers) old.levels = old.levels.map((l, i) => i === 2 ? l : Math.min(8, Math.ceil(l * 0.8)));
+  save = { ...save, ...old };
+} catch { /* play on without a save */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* storage is off */ } };
 const [WEAPON, ARMOUR, VITALITY] = [0, 1, 2];
 const maxHealth = () => B.maxHealth(save.levels[VITALITY]);
@@ -24,8 +29,25 @@ function beep(freq, len, type = 'square', vol = 0.05, slide = 1, wait = 0) {
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
 const tune = (notes, gap, type) => notes.forEach((f, i) => beep(f, gap * 1.8, type, 0.05, 1, i * gap));
-const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { /* no sound */ } };
-addEventListener('pointerdown', wakeAudio); addEventListener('keydown', wakeAudio);
+const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); playMusic(); } catch { /* no sound */ } };
+for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, wakeAudio);   // iPhones only allow sound from some of these
+
+// ---- Music: music.mp3 repeats every MUSIC_LOOP seconds, so jumping back by exactly that much is seamless ----
+const MUSIC_LOOP = 105.6, MUSIC_VOLUME = 0.32;
+let music;                                          // the volume control, once the track is wanted
+function playMusic() {
+  if (!audio || music || !save.music) return;
+  music = audio.createGain(); music.connect(audio.destination); setMusic();
+  fetch('music.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
+    .then(data => new Promise((ok, no) => audio.decodeAudioData(data, ok, no)))
+    .then(buffer => {
+      const track = audio.createBufferSource(); track.buffer = buffer;
+      track.loop = true; track.loopStart = 1; track.loopEnd = 1 + MUSIC_LOOP;
+      track.connect(music); track.start();
+    }).catch(() => { music = null; });              // tries again on the next click
+}
+const setMusic = () => { if (music) music.gain.setTargetAtTime(save.music ? MUSIC_VOLUME : 0, audio.currentTime, 0.08); };
+document.addEventListener('visibilitychange', () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); });
 
 // ---- The route: 100 blue squares winding upwards, the same for a given seed ----
 function hash(x, y, s = 0) {
@@ -107,7 +129,7 @@ function blow() {
 function slay() {
   save.gold += foe.gold; save.kills++; save.best = Math.max(save.best, square);
   dying.push({ ...foe, t: 0 }); splats.push({ x: foe.x, y: foe.y - 1.1 * foe.look.size, gold: foe.gold, t: 0 });
-  log(`You slay the ${foe.look.name}. +${foe.gold.toLocaleString()} gold`, foe.boss ? 'good' : '');
+  log(`You slay ${foe.look.the}. +${foe.gold.toLocaleString()} gold`, foe.boss ? 'good' : '');
   if (square === B.WIN_SQUARE) {
     save.won = true; save.run = null; store(); foe = null; mode = 'won'; timer = 1.8; hud();
     return tune([392, 523, 659, 784, 1047, 1319], 0.14, 'triangle');
@@ -118,7 +140,7 @@ function slay() {
   readySquare();
 }
 function fallen() {
-  log(`The ${foe.look.name} strikes you down at square ${square}.`, 'bad');
+  log(`${foe.look.the[0].toUpperCase() + foe.look.the.slice(1)} strikes you down at square ${square}.`, 'bad');
   save.run = null; store(); mode = 'fallen'; timer = 1.3; tune([330, 262, 196, 131], 0.16, 'sawtooth'); hud();
 }
 
@@ -244,7 +266,7 @@ function icon(el, kind, level = 0) {
   const g = el.getContext('2d'), s = el.width; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, s, s); g.translate(s / 2, s / 2); g.scale(s, s); Art.use(g);
   if (kind === 'heart') Art.heart();
   if (kind === 'coin') { Art.blob('#b8871c', 0.03, 0.04, 0.4, 0.4, 10); Art.blob('#ffd23c', -0.02, -0.02, 0.36, 0.36, 10); Art.poly('#b8871c', -0.02, -0.2, 0.12, -0.02, -0.02, 0.16, -0.16, -0.02); }
-  if (kind === 'weapon') Art.sword(Art.WEAPONS[level][1], -0.27, 0.27, Math.PI / 4, 0.68, 0.17, level >= 6);
+  if (kind === 'weapon') Art.sword(Art.WEAPONS[level][1], -0.27, 0.27, Math.PI / 4, 0.68, 0.17, level >= 7, level === Art.ELDER ? Art.GILT : null);
   if (kind === 'armour') Art.chest(level);
 }
 function gear() {
@@ -256,7 +278,7 @@ function gear() {
 const pct = l => Math.round(B.block(l) * 100) + '%';
 const UPGRADES = [
   { label: 'Weapon', icon: 'weapon', name: l => Art.WEAPONS[l][0], now: l => `Hits up to ${B.maxHit(l)}`, next: l => B.maxHit(l) },
-  { label: 'Armour', icon: 'armour', name: l => Art.ARMOUR[l][0], now: l => `Blocks ${pct(l)}`, next: pct },
+  { label: 'Armor', icon: 'armour', name: l => Art.ARMOUR[l][0], now: l => `Blocks ${pct(l)}`, next: pct },
   { label: 'Vitality', icon: 'heart', name: () => 'Vitality', now: l => `${B.maxHealth(l)} health`, next: l => B.maxHealth(l) }];
 
 function openPanel(html, focusOn) {
@@ -270,29 +292,29 @@ const purse = () => `<div class="purse"><canvas class="icon" data-icon="coin" wi
 function title() {
   openPanel(`<h1>Project Vascuas</h1>
     <p>Click a blue square to walk there and fight what waits beside it. Every kill pays gold, and every tenth square holds a boss.</p>
-    <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon at square 100 to win.</p>
+    <p>Your health never comes back during a run. When you fall, you keep your gold and buy better gear. Slay the dragon Elvargo at square 100 to win.</p>
     <button class="do go" data-do="start">Begin the first run</button>`);
 }
 function shop(fellAt, focusOn) {
   if (fellAt) shop.head = `You fell at square ${fellAt}`;
   openPanel(`${purse()}<h1>${shop.head || 'Ready your gear'}</h1><p>Best so far: ${save.best} ${save.best === 1 ? 'square' : 'squares'} cleared.</p>
     <ul>${UPGRADES.map((u, i) => {
-      const l = save.levels[i], top = l >= B.MAX_LEVEL, cost = B.price(l), short = cost - save.gold;
-      return `<li><canvas width="32" height="32" data-icon="${u.icon}" data-level="${l}"></canvas>
+      const l = save.levels[i], max = B.MAX_LEVELS[i], top = l >= max, cost = B.price(l, i), short = cost - save.gold;
+      return `<li><canvas width="32" height="32" data-icon="${u.icon}" data-level="${top ? l : l + 1}"></canvas>
         <div><b>${top ? u.name(l) : u.name(l + 1)}</b><span>${u.now(l)}${top ? '' : ` → ${u.next(l + 1)}`}</span>
-        <div class="lv" role="img" aria-label="Level ${l} of ${B.MAX_LEVEL}">${Array.from({ length: B.MAX_LEVEL }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</div></div>
-        <button class="do" data-do="buy" data-i="${i}" ${top || short > 0 ? 'disabled' : ''} aria-label="${top ? u.label + ' is at its highest level' : `Buy ${u.label} level ${l + 1} for ${cost} gold`}">${top ? 'Best' : cost.toLocaleString()}<small>${top ? 'level 10' : short > 0 ? 'gold' : 'buy'}</small></button></li>`;
+        <div class="lv" role="img" aria-label="Level ${l} of ${max}">${Array.from({ length: max }, (_, n) => `<i class="${n < l ? 'on' : ''}"></i>`).join('')}</div></div>
+        <button class="do" data-do="buy" data-i="${i}" ${top || short > 0 ? 'disabled' : ''} aria-label="${top ? u.label + ' is at its highest level' : `Buy ${u.label} level ${l + 1} for ${cost} gold`}">${top ? 'Best' : cost.toLocaleString()}<small>${top ? `level ${max}` : short > 0 ? 'gold' : 'buy'}</small></button></li>`;
     }).join('')}</ul>
     <button class="do go" data-do="start">Start run ${save.runs + 1}</button>
     <button class="quiet" data-do="reset">Erase progress and start over</button>`, focusOn);
 }
 function victory() {
   const m = Math.max(1, Math.round(save.seconds / 60));
-  openPanel(`<h1>The Elder Dragon is slain!</h1><p>All 100 squares are clear, and the realm of Vascuas is safe. You did it.</p>
+  openPanel(`<h1>Elvargo is slain!</h1><p>You clicked the blue squares really well! The land of Nickenor is safe!</p>
     <div class="score"><div><b>${save.runs}</b>${save.runs === 1 ? 'run' : 'runs'}</div><div><b>${save.kills.toLocaleString()}</b>monsters slain</div><div><b>${m}</b>${m === 1 ? 'minute' : 'minutes'}</div></div>
     <button class="do go" data-do="again">Play again from the start</button>`);
 }
-function wipe() { save = { ...fresh(), sound: save.sound }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
+function wipe() { save = { ...fresh(), sound: save.sound, music: save.music }; shop.head = ''; store(); $('log').textContent = ''; reset(); title(); }
 function reset() { buildWorld(20); square = 1; health = maxHealth(); foe = null; Object.assign(you, { x: 0, y: 0, face: 1, hit: 0, hurt: 0, fall: 0 }); splats = []; dying = []; cam.x = 0; cam.y = -1; }
 
 $('panel').addEventListener('click', e => {
@@ -301,8 +323,8 @@ $('panel').addEventListener('click', e => {
   if (act === 'start') startRun();
   if (act === 'again') wipe();
   if (act === 'buy') {
-    const i = +b.dataset.i, cost = B.price(save.levels[i]);
-    if (save.levels[i] >= B.MAX_LEVEL || cost > save.gold) return;
+    const i = +b.dataset.i, cost = B.price(save.levels[i], i);
+    if (save.levels[i] >= B.MAX_LEVELS[i] || cost > save.gold) return;
     save.gold -= cost; save.levels[i]++; health = maxHealth(); store(); tune([660, 990], 0.06, 'triangle'); shop(0, `[data-i="${i}"]`);
   }
   if (act === 'reset') { if (b.dataset.sure) wipe(); else { b.dataset.sure = 1; b.textContent = 'Press again to erase all gold and gear'; } }
@@ -318,8 +340,10 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); clickSquare(); } });
 $('sound').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="on" d="M16 8h2v8h-2zM20 5h2v14h-2z"/><path class="off" d="M15 8l1.500-1.500 6 9L21 17z M21 6.500L22.500 8l-6 9L15 15.500z"/></svg>';
-const showSound = () => $('sound').setAttribute('aria-pressed', save.sound);
+$('music').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4h12v13h-5v-4h2V8h-6v12H4v-5h4z"/><path class="off" d="M3 4.500L4.500 3 21 19.500 19.500 21z" stroke="#4a4034" stroke-width="1.500"/></svg>';
+const showSound = () => { for (const k of ['sound', 'music']) $(k).setAttribute('aria-pressed', save[k]); };
 $('sound').addEventListener('click', () => { save.sound = !save.sound; showSound(); store(); beep(660, 0.08, 'triangle'); });
+$('music').addEventListener('click', () => { save.music = !save.music; showSound(); store(); playMusic(); setMusic(); });
 addEventListener('pagehide', store);
 
 // ---- Go ----
